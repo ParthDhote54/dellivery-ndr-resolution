@@ -145,6 +145,8 @@ Provider candidate integration is default-off and separate from authority. The t
 The application is designed for NDR resolution with verified instruction effects and explicit exceptions. Controlled evidence is distinct from official sandbox mutations or measured deliveries. Hosted synthetic mode uses a dedicated PostgreSQL simulator ledger and the same deterministic application workflow; it is protected by expiring operator/customer grants. It defaults off and cannot reach official TMS. V7 introduces only the dedicated synthetic authority tables; preserve V1–V7. Actual provider activation, official evaluator, production outreach and external hosting require separate verification and authorization.
 
 - [Client discovery and outcome definitions](docs/discovery.md)
+- [Two-page A4 client discovery](docs/discovery.pdf)
+- [Public-safe verification record](docs/verification.md)
 - [Architecture and recovery](docs/architecture.md)
 - [Hosting and configuration plan](docs/hosting.md)
 
