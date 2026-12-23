@@ -1,0 +1,38 @@
+spring:
+  application:
+    name: Dellivery
+  profiles:
+    default: local
+  flyway:
+    default-schema: public
+    clean-disabled: true
+    validate-on-migrate: true
+  jdbc:
+    template:
+      query-timeout: 2s
+
+server:
+  address: 127.0.0.1
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+management:
+  endpoints:
+    web:
+      discovery:
+        enabled: false
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,databaseBaseline

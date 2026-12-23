@@ -1,0 +1,5 @@
+dellivery:
+  database:
+    port: ${DELLIVERY_DB_PORT:0}
+    name: ${DELLIVERY_DB_NAME:}
+    password: ${DELLIVERY_DB_PASSWORD:}

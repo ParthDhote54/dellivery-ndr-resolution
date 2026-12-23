@@ -1,0 +1,44 @@
+export type Reply = { status: string; revision: number; message: string | null };
+export type TimelineEvent = { sequence: number; event: string; revision: number; at: string };
+export type CaseView = {
+  reply: Reply | null; contactState: string; owner: string; optOutSync: string;
+  actionState: string | null; reason: string | null; verifiedAt: string | null;
+  effectCount: number | null; timeline: TimelineEvent[]; revision: number; ownerEpoch: number;
+  language: string; brand: string; quotaState: string; actionKind: string | null;
+  revisions: {revision:number;kind:string;date:string|null;slot:string|null;policyVersion:number;state:string|null;consentAt:string|null;verifiedAt:string|null}[];
+  failureAt:string; nextDue:string|null;
+};
+export type Row = {
+  id: string; reason: string; brand: string; language: string; owner: string; status: string;
+  contactState: string; updatedAt: string; openedAt: string | null; deadline: string | null;
+};
+export type Metrics = {
+  eligible: number; opened: number; replied: number; verified: number; bookings: number;
+  unresolved: number; held: number; overdue: number; human: number; medianMinutes: number | null;
+  eligibleShipments:number; onTimeOpenings:number;
+};
+export type Desk = { rows: Row[]; metrics: Metrics; scanState: string; scanUpdatedAt: string | null; nextOffset: number | null;
+  usage: {acceptedSyntheticMessages:number;tenantTmsReservations:number;providerCalls:number;costInr:number|null;denominator:string;denominatorCount:number;costState:string} };
+export type Scan = { id: string; state: string; nextPage: number; seen: number };
+export type Customer = { reply: Reply | null; language: string; opening: string | null; confirmation: string | null; messageSequence:number|null };
+let hostedDemo = false;
+export async function detectServerMode(): Promise<boolean> {
+  try {
+    const response = await fetch('/ui/mode', {cache: 'no-store'});
+    const result: unknown = response.ok ? await response.json() : null;
+    hostedDemo = typeof result==='object' && result!==null && 'mode' in result && result.mode==='HOSTED_SYNTHETIC';
+  } catch { hostedDemo = false; }
+  return hostedDemo;
+}
+export async function call<T>(path: string, token: string, body?: unknown, role: 'ops' | 'customer' = 'ops'): Promise<T> {
+  const target = hostedDemo && role==='ops' && path.startsWith('/local/') ? '/ops/v1/'+path.slice('/local/'.length) : path;
+  const credential: Record<string,string> = role==='customer' ? {'X-Dellivery-Customer':token} : hostedDemo ? {'Authorization':'Bearer '+token} : {'X-Dellivery-Grant':token};
+  const response = await fetch(target, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: {...credential, ...(body === undefined ? {} : {'Content-Type':'application/json'}) },
+    body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store'
+  });
+  if (!response.ok) throw new Error(response.status === 403 ? 'Access denied. Verify your session and role.' : response.status === 409 ? 'The case changed. Refresh before trying again.' : response.status === 503 ? 'Service busy or unavailable. Refresh and inspect the case.' : 'Request could not be completed (' + response.status + ').');
+  if(response.status === 204) return null as T;
+  return response.json() as Promise<T>;
+}

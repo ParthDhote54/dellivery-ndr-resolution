@@ -1,0 +1,25 @@
+# Prepared for a later authorized release. Health is the default; operator reads require explicit activation.
+server:
+  address: 0.0.0.0
+  tomcat:
+    threads:
+      max: 16
+      min-spare: 2
+    accept-count: 16
+    max-connections: 64
+    connection-timeout: 5s
+dellivery:
+  hosted:
+    ops-enabled: ${DELLIVERY_HOSTED_OPS_ENABLED:false}
+    demo-enabled: ${DELLIVERY_HOSTED_DEMO_ENABLED:false}
+    demo-tenant: ${DELLIVERY_HOSTED_DEMO_TENANT:}
+    demo-address-key: ${DELLIVERY_HOSTED_DEMO_ADDRESS_KEY:}
+    database:
+      host: ${DELLIVERY_HOSTED_DB_HOST:}
+      port: ${DELLIVERY_HOSTED_DB_PORT:5432}
+      name: ${DELLIVERY_HOSTED_DB_NAME:}
+      runtime-user: ${DELLIVERY_HOSTED_DB_RUNTIME_USER:}
+      runtime-password: ${DELLIVERY_HOSTED_DB_RUNTIME_PASSWORD:}
+      migration-user: ${DELLIVERY_HOSTED_DB_MIGRATION_USER:}
+      migration-password: ${DELLIVERY_HOSTED_DB_MIGRATION_PASSWORD:}
+      root-certificate: ${DELLIVERY_HOSTED_DB_CA_PATH:}

@@ -1,0 +1,111 @@
+package com.dellivery.reschedule;
+
+import com.dellivery.DelliveryApplication;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.security.SecureRandom;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Base64;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.web.server.context.ConfigurableWebServerApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.json.JsonMapper;
+import static org.assertj.core.api.Assertions.assertThat;
+
+class HostedDemoIT {
+    private static final JsonMapper JSON=JsonMapper.builder().build();
+
+    @Test void hostedSyntheticWorkflowUsesScopedRolesAndRetainsItsIndependentEffectsAcrossRestart() throws Exception {
+        assertThat(System.getenv("DELLIVERY_DB_NAME")).isEqualTo("dellivery_it");
+        UUID tenant=UUID.randomUUID();String key=Base64.getEncoder().encodeToString(randomBytes());
+        String action=Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes());
+        String view=Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes());
+        UUID caseId;
+        try(var client=HttpClient.newHttpClient()){
+            try(var app=start(tenant,key)){
+                var jdbc=app.getBean(JdbcTemplate.class);
+                provision(jdbc,tenant,action,"OPS_ACTION");provision(jdbc,tenant,view,"OPS_VIEW");
+                assertThat(request(client,app,"GET","/ui/mode",null,null,null).body()).contains("HOSTED_SYNTHETIC");
+                assertThat(request(client,app,"GET","/ops/v1/desk",null,null,null).statusCode()).isEqualTo(403);
+                assertThat(request(client,app,"GET","/local/desk",action,null,null).statusCode()).isEqualTo(403);
+                assertThat(request(client,app,"POST","/api/eval/conversations",action,null,Map.of("awb","SYN-1","tms_api_key","synthetic")).statusCode()).isEqualTo(403);
+                assertThat(request(client,app,"POST","/ops/v1/scans",view,null,Map.of()).statusCode()).isEqualTo(403);
+                assertThat(request(client,app,"GET","/ops/v1/desk",view,null,null).statusCode()).isEqualTo(200);
+                var scan=request(client,app,"POST","/ops/v1/scans",action,null,Map.of());
+                assertThat(scan.statusCode()).isEqualTo(200);
+                String scanId=JSON.readTree(scan.body()).path("id").asString();
+                assertThat(request(client,app,"POST","/ops/v1/scans/"+scanId+"/next",action,null,Map.of()).body()).contains("COMPLETE");
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM ndr_case WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(7);
+                caseId=jdbc.queryForObject("""
+                        SELECT c.id FROM ndr_case c JOIN shipment s ON (c.tenant_id,c.shipment_id)=(s.tenant_id,s.id)
+                        WHERE c.tenant_id=? AND s.synthetic_awb='SYN-1'
+                        """,UUID.class,tenant);
+                var opened=request(client,app,"POST","/ops/v1/cases/"+caseId+"/customer-session",action,null,Map.of());
+                assertThat(opened.statusCode()).isEqualTo(200);
+                String token=JSON.readTree(opened.body()).path("token").asString();
+                assertThat(request(client,app,"GET","/customer/case",null,token,null).statusCode()).isEqualTo(200);
+                assertThat(request(client,app,"GET","/ops/v1/desk",token,null,null).statusCode()).isEqualTo(403);
+                LocalDate day=LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(1);
+                if(day.getDayOfWeek()==java.time.DayOfWeek.SUNDAY)day=day.plusDays(1);
+                assertThat(turn(client,app,token,day+" morning").body()).contains("RECAP");
+                assertThat(turn(client,app,token,"evening").body()).contains("RECAP");
+                assertThat(turn(client,app,token,"yes").body()).contains("CLARIFY");
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_effect WHERE tenant_id=?",Integer.class,tenant)).isZero();
+                var confirmation=turn(client,app,token,"confirm 2 "+day+" evening");
+                assertThat(confirmation.body()).contains("VERIFIED");
+                assertThat(jdbc.queryForObject("""
+                        SELECT count(*) FROM demo_effect e JOIN shipment_action a ON (e.tenant_id,e.request_id)=(a.tenant_id,a.id)
+                        WHERE e.tenant_id=? AND e.awb='SYN-1' AND e.kind='REATTEMPT' AND e.slot='evening' AND e.delivery_date=?
+                          AND a.state='VERIFIED' AND a.evidence_count=1
+                        """,Integer.class,tenant,day)).isEqualTo(1);
+                assertThat(turn(client,app,token,"confirm 2 "+day+" evening").body()).contains("VERIFIED");
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_effect WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(1);
+                assertThat(turn(client,app,token,"STOP").statusCode()).isEqualTo(204);
+                assertThat(turn(client,app,token,"yes").statusCode()).isEqualTo(204);
+                assertThat(request(client,app,"POST","/ops/v1/cases/"+caseId+"/sync-opt-out",action,null,Map.of()).body()).contains("VERIFIED");
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_effect WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(2);
+                assertThat(request(client,app,"POST","/customer/revoke",null,token,Map.of()).statusCode()).isEqualTo(204);
+                assertThat(request(client,app,"GET","/customer/case",null,token,null).statusCode()).isEqualTo(403);
+            }
+            try(var app=start(tenant,key)){
+                var jdbc=app.getBean(JdbcTemplate.class);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_shipment WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(7);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_effect WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(2);
+                assertThat(request(client,app,"GET","/ops/v1/cases/"+caseId,view,null,null).body()).contains("SUPPRESSED","VERIFIED");
+                jdbc.update("UPDATE ops_read_session SET revoked=true WHERE token_hash=?",EvidenceDigest.sha256(action));
+                assertThat(request(client,app,"POST","/ops/v1/scans",action,null,Map.of()).statusCode()).isEqualTo(403);
+            }
+        }
+    }
+
+    private static ConfigurableWebServerApplicationContext start(UUID tenant,String key){
+        return (ConfigurableWebServerApplicationContext)new SpringApplicationBuilder(DelliveryApplication.class)
+                .profiles("local","hosted-demo-test").run("--server.port=0","--spring.main.banner-mode=off",
+                        "--dellivery.database.name=dellivery_slice_it","--dellivery.hosted.demo-enabled=true",
+                        "--dellivery.hosted.demo-tenant="+tenant,"--dellivery.hosted.demo-address-key="+key);
+    }
+    private static byte[] randomBytes(){byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);return bytes;}
+    private static void provision(JdbcTemplate jdbc,UUID tenant,String bearer,String role){
+        UUID principal=UUID.randomUUID();
+        jdbc.update("INSERT INTO ops_membership(tenant_id,principal_id,role,active) VALUES(?,?,?,true)",tenant,principal,role);
+        jdbc.update("INSERT INTO ops_read_session(token_hash,tenant_id,principal_id,expires_at) VALUES(?,?,?,clock_timestamp()+interval '15 minutes')",EvidenceDigest.sha256(bearer),tenant,principal);
+    }
+    private static HttpResponse<String> turn(HttpClient c,ConfigurableWebServerApplicationContext app,String token,String text)throws Exception{
+        return request(c,app,"POST","/customer/turns",null,token,Map.of("commandId",UUID.randomUUID(),"text",text));
+    }
+    private static HttpResponse<String> request(HttpClient c,ConfigurableWebServerApplicationContext app,String method,String path,
+            String grant,String token,Object body)throws Exception{
+        var b=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+app.getWebServer().getPort()+path)).method(method,
+                body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
+        if(grant!=null)b.header("Authorization","Bearer "+grant);
+        if(token!=null)b.header("X-Dellivery-Customer",token);
+        if(body!=null)b.header("Content-Type","application/json");
+        return c.send(b.timeout(java.time.Duration.ofSeconds(25)).build(),HttpResponse.BodyHandlers.ofString());
+    }
+}

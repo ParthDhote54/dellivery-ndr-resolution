@@ -1,0 +1,23 @@
+/target/
+/frontend/node_modules/
+/frontend/dist/
+/.runtime/
+/.mvn-cache/
+/.env
+/.env.*
+*.log
+/.idea/
+*.iml
+/.vscode/
+
+# Private reports, credentials, local evidence and archives
+*.dpapi
+*.jsonl
+*.zip
+*.pem
+*.key
+*.p12
+*.jks
+/phase-*-private/
+/PHASE_*_*.md
+/PHASE_*_*.csv
