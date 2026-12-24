@@ -260,6 +260,9 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
 
         <main className="auth-main">
           <div className="auth-card">
+            <div className="auth-mobile-brand">
+              <BrandMark subtitle="NDR Resolution" />
+            </div>
             <div className="auth-switcher" role="tablist" aria-label="Access role">
               <button
                 type="button"

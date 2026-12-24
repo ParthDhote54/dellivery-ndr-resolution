@@ -172,6 +172,7 @@ h1, h2, h3, h4, p { margin: 0; }
   padding: 36px 34px;
   box-shadow: var(--shadow-md);
 }
+.auth-mobile-brand { display: none; margin-bottom: 22px; }
 .auth-switcher {
   display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
   background: var(--panel); padding: 4px; border-radius: var(--radius-md);
@@ -281,7 +282,7 @@ h1, h2, h3, h4, p { margin: 0; }
   font-weight: 600; letter-spacing: -0.035em; line-height: 1.15; margin-top: 4px;
 }
 .page-head p { font-size: 13.5px; color: var(--muted); margin-top: 5px; }
-.page-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.page-actions { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; flex-shrink: 0; }
 
 /* Feed Bar */
 .feed-bar {
@@ -580,11 +581,11 @@ tbody tr:last-child td { border-bottom: 0; }
 @media (max-width: 720px) {
   .app { display: block; }
   .sidebar {
-    position: sticky; top: 0; z-index: 30; height: auto;
+    position: static; height: auto;
     padding: 10px 14px; flex-direction: row; align-items: center; justify-content: space-between;
-    border-right: 0; border-bottom: 1px solid var(--rail-border);
+    gap: 10px; border-right: 0; border-bottom: 1px solid var(--rail-border);
   }
-  .sidebar-head { padding: 0; border: 0; }
+  .sidebar-head { padding: 0; border: 0; flex-shrink: 0; }
   .brand-sub, .side-label, .side-bottom { display: none; }
   .side-group { margin: 0; flex-direction: row; gap: 4px; }
   .nav { height: 34px; padding: 0 10px; font-size: 12.5px; width: auto; }
@@ -601,8 +602,14 @@ tbody tr:last-child td { border-bottom: 0; }
   .feed-meta { margin-left: 0; width: 100%; }
   .workspace-footer { padding: 12px 14px; }
   .auth-brand { display: none; }
+  .auth-mobile-brand { display: block; }
   .auth-main { padding: 20px 14px; align-items: flex-start; }
-  .auth-card { padding: 26px 20px; margin-top: 24px; }
+  .auth-card { padding: 26px 20px; margin-top: 20px; }
   .chat-body { height: 340px; padding: 14px; }
   .msg-group { max-width: 92%; }
+}
+
+@media (max-width: 440px) {
+  .sidebar .brand-name { display: none; }
+  .nav { padding: 0 9px; font-size: 12px; gap: 6px; }
 }
