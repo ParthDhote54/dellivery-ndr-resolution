@@ -1,0 +1,118 @@
+/* Dellivery Design System Tokens
+ * Architectural light workspace + grounded obsidian navigation rail
+ * Single restrained cobalt accent (#344891) matching Parth's design benchmark.
+ * Zero external font CDNs (100% CSP default-src 'self' compliant).
+ */
+
+:root {
+  /* Typography */
+  --font-display: "Segoe UI Variable Display", "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Segoe UI Variable Text", "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", ui-monospace, Consolas, monospace;
+
+  /* Type Scale */
+  --text-xs: 0.6875rem;   /* 11px */
+  --text-sm: 0.78125rem;  /* 12.5px */
+  --text-base: 0.875rem;  /* 14px */
+  --text-md: 0.9375rem;   /* 15px */
+  --text-lg: 1.0625rem;   /* 17px */
+  --text-xl: 1.375rem;    /* 22px */
+  --text-2xl: 1.75rem;    /* 28px */
+  --text-kpi: 2rem;       /* 32px */
+
+  /* Warm Architectural Surfaces */
+  --bg: #f6f6f1;
+  --surface: #ffffff;
+  --surface-subtle: #fafaf7;
+  --panel: #efeee9;
+  --panel-hover: #e7e6e0;
+
+  /* Hairline Borders */
+  --border: #d8dad3;
+  --border-subtle: #e7e8e2;
+  --border-strong: #bfc2b9;
+
+  /* Ink */
+  --text: #161c20;
+  --text-secondary: #3c454c;
+  --muted: #5a636b;
+  --subtle: #747d85;
+
+  /* Grounded Obsidian Navigation Rail */
+  --rail: #12171a;
+  --rail-surface: #1a2126;
+  --rail-active: #232d33;
+  --rail-border: #252f35;
+  --rail-text: #eef0ec;
+  --rail-muted: #98a2a9;
+
+  /* Signature Restrained Cobalt Accent */
+  --accent: #344891;
+  --accent-hover: #283878;
+  --accent-soft: #eef0f8;
+  --accent-border: #cbd3ee;
+  --focus: #4c64be;
+
+  /* Semantic Status Palette */
+  --ok-text: #165e3d;
+  --ok-bg: #e7f4ed;
+  --ok-border: #bfdcca;
+  --ok-dot: #1f8a59;
+
+  --warn-text: #8c4f0a;
+  --warn-bg: #fdf3e1;
+  --warn-border: #ebd09e;
+  --warn-dot: #c97a16;
+
+  --danger-text: #962a26;
+  --danger-bg: #fcebeb;
+  --danger-border: #edc5c4;
+  --danger-dot: #c93b35;
+
+  --info-text: #2c3e75;
+  --info-bg: #edf0fa;
+  --info-border: #c8d1ec;
+
+  --neutral-text: #414c54;
+  --neutral-bg: #f1f2ee;
+  --neutral-border: #d6d8d1;
+
+  /* Radii (crisp, restrained) */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-full: 999px;
+
+  /* Minimal Elevation */
+  --shadow-xs: 0 1px 2px rgba(18, 23, 26, 0.04);
+  --shadow-sm: 0 1px 3px rgba(18, 23, 26, 0.06), 0 1px 2px rgba(18, 23, 26, 0.03);
+  --shadow-md: 0 4px 16px rgba(18, 23, 26, 0.06);
+
+  /* Layout */
+  --rail-width: 240px;
+  --topbar-height: 58px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur: 150ms;
+
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color-scheme: light;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
