@@ -17,7 +17,7 @@ class HostedDatabaseConfiguration {
     }
     @Bean @FlywayDataSource
     HikariDataSource migrationDataSource(HostedDatabaseProperties settings){
-        return source(settings,settings.migrationUser(),settings.migrationPassword(),1);
+        return source(settings,settings.migrationUser(),settings.migrationPassword(),2);
     }
     private static HikariDataSource source(HostedDatabaseProperties settings,String user,String password,int poolSize){
         if(settings.runtimeUser().equals(settings.migrationUser())||!Files.isRegularFile(Path.of(settings.rootCertificate())))
@@ -26,10 +26,10 @@ class HostedDatabaseConfiguration {
         source.setJdbcUrl("jdbc:postgresql://%s:%d/%s".formatted(settings.host(),settings.port(),settings.name()));
         source.setUsername(user);source.setPassword(password);
         source.setMaximumPoolSize(poolSize);source.setMinimumIdle(0);
-        source.setConnectionTimeout(3000);source.setValidationTimeout(1000);
+        source.setConnectionTimeout(10000);source.setValidationTimeout(2000);
         source.setConnectionInitSql("SET TIME ZONE 'UTC'");
-        source.addDataSourceProperty("connectTimeout","3");
-        source.addDataSourceProperty("socketTimeout","5");
+        source.addDataSourceProperty("connectTimeout","10");
+        source.addDataSourceProperty("socketTimeout","15");
         source.addDataSourceProperty("sslmode","verify-full");
         source.addDataSourceProperty("sslrootcert",settings.rootCertificate());
         return source;

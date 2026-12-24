@@ -23,6 +23,7 @@ class HostedDatabaseConfigurationTest {
                     var runtime=context.getBean("runtimeDataSource",HikariDataSource.class);
                     var migration=context.getBean("migrationDataSource",HikariDataSource.class);
                     assertThat(runtime.getUsername()).isNotEqualTo(migration.getUsername());
+                    assertThat(migration.getMaximumPoolSize()).isGreaterThanOrEqualTo(2);
                     assertThat(runtime.getDataSourceProperties().getProperty("sslmode")).isEqualTo("verify-full");
                     assertThat(migration.getDataSourceProperties().getProperty("sslmode")).isEqualTo("verify-full");
                     assertThat(runtime.getJdbcUrl()).isEqualTo("jdbc:postgresql://db.example.invalid:5432/dellivery");
