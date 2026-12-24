@@ -32,6 +32,7 @@ class HostedDemoIT {
                 var jdbc=app.getBean(JdbcTemplate.class);
                 provision(jdbc,tenant,action,"OPS_ACTION");provision(jdbc,tenant,view,"OPS_VIEW");
                 assertThat(request(client,app,"GET","/ui/mode",null,null,null).body()).contains("HOSTED_SYNTHETIC");
+                assertThat(request(client,app,"POST","/ui/demo-session",null,null,Map.of("accessCode","wrong-code-1234567890")).statusCode()).isEqualTo(403);
                 assertThat(request(client,app,"GET","/ops/v1/desk",null,null,null).statusCode()).isEqualTo(403);
                 assertThat(request(client,app,"GET","/local/desk",action,null,null).statusCode()).isEqualTo(403);
                 assertThat(request(client,app,"POST","/api/eval/conversations",action,null,Map.of("awb","SYN-1","tms_api_key","synthetic")).statusCode()).isEqualTo(403);
@@ -73,11 +74,19 @@ class HostedDemoIT {
                 assertThat(request(client,app,"POST","/customer/revoke",null,token,Map.of()).statusCode()).isEqualTo(204);
                 assertThat(request(client,app,"GET","/customer/case",null,token,null).statusCode()).isEqualTo(403);
             }
-            try(var app=start(tenant,key)){
+            try(var app=start(tenant,key,"demo-access-code-for-it-1234")){
                 var jdbc=app.getBean(JdbcTemplate.class);
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_shipment WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(7);
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_effect WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(2);
                 assertThat(request(client,app,"GET","/ops/v1/cases/"+caseId,view,null,null).body()).contains("SUPPRESSED","VERIFIED");
+                assertThat(request(client,app,"POST","/ui/demo-session",null,null,Map.of("accessCode","wrong-code-for-it-9999")).statusCode()).isEqualTo(403);
+                var login=request(client,app,"POST","/ui/demo-session",null,null,Map.of("accessCode","demo-access-code-for-it-1234"));
+                assertThat(login.statusCode()).isEqualTo(200);
+                String sessionToken=JSON.readTree(login.body()).path("token").asString();
+                assertThat(sessionToken).matches("[A-Za-z0-9_-]{43}");
+                assertThat(request(client,app,"GET","/ops/v1/desk",sessionToken,null,null).statusCode()).isEqualTo(200);
+                assertThat(request(client,app,"POST","/ops/v1/session/revoke",sessionToken,null,Map.of()).statusCode()).isEqualTo(204);
+                assertThat(request(client,app,"GET","/ops/v1/desk",sessionToken,null,null).statusCode()).isEqualTo(403);
                 jdbc.update("UPDATE ops_read_session SET revoked=true WHERE token_hash=?",EvidenceDigest.sha256(action));
                 assertThat(request(client,app,"POST","/ops/v1/scans",action,null,Map.of()).statusCode()).isEqualTo(403);
             }
@@ -85,10 +94,14 @@ class HostedDemoIT {
     }
 
     private static ConfigurableWebServerApplicationContext start(UUID tenant,String key){
+        return start(tenant,key,"");
+    }
+    private static ConfigurableWebServerApplicationContext start(UUID tenant,String key,String accessCode){
         return (ConfigurableWebServerApplicationContext)new SpringApplicationBuilder(DelliveryApplication.class)
                 .profiles("local","hosted-demo-test").run("--server.port=0","--spring.main.banner-mode=off",
                         "--dellivery.database.name=dellivery_slice_it","--dellivery.hosted.demo-enabled=true",
-                        "--dellivery.hosted.demo-tenant="+tenant,"--dellivery.hosted.demo-address-key="+key);
+                        "--dellivery.hosted.demo-tenant="+tenant,"--dellivery.hosted.demo-address-key="+key,
+                        "--dellivery.hosted.demo-access-code="+accessCode);
     }
     private static byte[] randomBytes(){byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);return bytes;}
     private static void provision(JdbcTemplate jdbc,UUID tenant,String bearer,String role){

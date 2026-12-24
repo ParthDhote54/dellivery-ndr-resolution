@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { FormEvent } from 'react';
-import { call, detectServerMode } from './api';
+import { call, detectServerMode, exchangeDemoSession, revokeHostedSession } from './api';
 import type { CaseView, Desk, Scan, Customer, Reply } from './api';
 import './style.css';
 
@@ -56,8 +56,24 @@ function App({hostedDemo}:{hostedDemo:boolean}) {
 
   async function submitGrant(e: FormEvent) {
     e.preventDefault();
-    if (mode === 'customer') { setCustomerToken(draftGrant); setDraftGrant(''); return; }
-    setGrant(draftGrant); setDraftGrant('');
+    const entered = draftGrant.trim();
+    if (!entered) return;
+    setError('');
+    if (mode === 'customer') { setCustomerToken(entered); setDraftGrant(''); return; }
+    setLoading(true);
+    try {
+      let sessionToken = entered;
+      if (hostedDemo && !/^[A-Za-z0-9_-]{43}$/.test(entered)) {
+        sessionToken = await exchangeDemoSession(entered);
+      }
+      const query = new URLSearchParams({ search, reason, state, brand, owner, language, offset: String(offset) });
+      const data = await call<Desk>('/local/desk?' + query, sessionToken);
+      setDesk(data); setGrant(sessionToken); setDraftGrant(''); setError('');
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
   }
   async function runScan() {
     setScanning(true); setError('');
@@ -100,9 +116,9 @@ function App({hostedDemo}:{hostedDemo:boolean}) {
       <div className="side-bottom"><span className="dot"/> {hostedDemo?'Hosted synthetic demonstration':'Controlled test environment'} <div>No real outreach enabled</div></div>
     </aside>
     <main className="workspace">
-      <header className="topbar"><div className="crumb">Last mile <span>/</span> {mode==='desk'?'Operations':'Customer'}</div><div className="top-actions"><span className="tag">SYNTHETIC DATA</span>{grant&&<button className="text-button" onClick={()=>{setGrant('');setDesk(null);setDetail(null);setSelected(null);setCustomerToken('');}}>Sign out</button>}</div></header>
+      <header className="topbar"><div className="crumb">Last mile <span>/</span> {mode==='desk'?'Operations':'Customer'}</div><div className="top-actions"><span className="tag">SYNTHETIC DATA</span>{grant&&<button className="text-button" onClick={()=>{void revokeHostedSession(grant);setGrant('');setDesk(null);setDetail(null);setSelected(null);setCustomerToken('');setError('');}}>Sign out</button>}</div></header>
       {mode==='customer' && customerToken ? <CustomerChat token={customerToken} hostedDemo={hostedDemo} onExit={()=>{setCustomerToken('');setMode('desk');}} /> :
-      !(mode==='desk'?grant:customerToken) ? <div className="signin"><span className="overline">{hostedDemo?'DELLIVERY SYNTHETIC DEMO':'DELLIVERY LOCAL'}</span><h1>{mode==='desk'?'Connect to your desk':'Start a private conversation'}</h1><p>Enter the scoped synthetic {mode==='desk'?'operator grant':'participant token'} supplied by your {hostedDemo?'authorized demo administrator':'local test session'}. Use invented data only.</p><form onSubmit={submitGrant}><label>{mode==='desk'?'Operator grant':'Participant token'}<input autoFocus type="password" value={draftGrant} onChange={e=>setDraftGrant(e.target.value)} required /></label><button className="primary">Connect</button></form></div> :
+      !(mode==='desk'?grant:customerToken) ? <div className="signin"><span className="overline">{hostedDemo?'DELLIVERY SYNTHETIC DEMO':'DELLIVERY LOCAL'}</span><h1>{mode==='desk'?'Connect to your desk':'Start a private conversation'}</h1><p>{mode==='desk' ? (hostedDemo ? 'Enter the authorized demo access code or a scoped 43-character operator token. Synthetic data only.' : 'Enter the scoped synthetic operator grant supplied by your local test session. Use invented data only.') : 'Enter the scoped synthetic participant token supplied by your '+(hostedDemo?'authorized demo administrator':'local test session')+'. Use invented data only.'}</p>{error && <div className="alert" role="alert">{error}</div>}<form onSubmit={e=>void submitGrant(e)}><label>{mode==='desk'?(hostedDemo?'Demo access code or operator token':'Operator grant'):'Participant token'}<input autoFocus type="password" value={draftGrant} onChange={e=>setDraftGrant(e.target.value)} required /></label><button className="primary" disabled={loading}>{loading?'Connecting…':'Connect'}</button></form></div> :
       <>
         <section className="heading"><div><div className="overline">LAST-MILE CONTROL</div><h1>Exceptions &amp; recovery</h1><p>Prioritize uncertain instructions, suppression and overdue work.</p></div><div className="actions"><button className="secondary" onClick={()=>void load()} disabled={loading}>Refresh</button><button className="primary" onClick={()=>void runScan()} disabled={scanning}>{scanning?'Scanning…':'Sync NDR feed'}</button></div></section>
         {error && <div className="alert" role="alert">{error}{desk?' · Previous data may be stale.':''}</div>}

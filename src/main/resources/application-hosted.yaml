@@ -14,6 +14,7 @@ dellivery:
     demo-enabled: ${DELLIVERY_HOSTED_DEMO_ENABLED:false}
     demo-tenant: ${DELLIVERY_HOSTED_DEMO_TENANT:}
     demo-address-key: ${DELLIVERY_HOSTED_DEMO_ADDRESS_KEY:}
+    demo-access-code: ${DELLIVERY_HOSTED_DEMO_ACCESS_CODE:}
     database:
       host: ${DELLIVERY_HOSTED_DB_HOST:}
       port: ${DELLIVERY_HOSTED_DB_PORT:5432}

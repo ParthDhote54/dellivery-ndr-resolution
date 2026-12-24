@@ -30,6 +30,23 @@ export async function detectServerMode(): Promise<boolean> {
   } catch { hostedDemo = false; }
   return hostedDemo;
 }
+export async function exchangeDemoSession(accessCode: string): Promise<string> {
+  const response = await fetch('/ui/demo-session', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({accessCode}),
+    cache: 'no-store'
+  });
+  if (!response.ok) throw new Error(response.status === 403 ? 'Access denied. Verify your demo access code or operator token.' : 'Could not start demo session (' + response.status + ').');
+  const data = await response.json() as {token?: unknown};
+  if (typeof data.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(data.token)) throw new Error('Invalid session response.');
+  return data.token;
+}
+export async function revokeHostedSession(token: string): Promise<void> {
+  if (!hostedDemo || !token) return;
+  try { await fetch('/ops/v1/session/revoke', {method: 'POST', headers: {'Authorization': 'Bearer ' + token}, cache: 'no-store'}); }
+  catch { /* best-effort logout */ }
+}
 export async function call<T>(path: string, token: string, body?: unknown, role: 'ops' | 'customer' = 'ops'): Promise<T> {
   const target = hostedDemo && role==='ops' && path.startsWith('/local/') ? '/ops/v1/'+path.slice('/local/'.length) : path;
   const credential: Record<string,string> = role==='customer' ? {'X-Dellivery-Customer':token} : hostedDemo ? {'Authorization':'Bearer '+token} : {'X-Dellivery-Grant':token};

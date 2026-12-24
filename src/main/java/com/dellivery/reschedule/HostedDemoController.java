@@ -1,7 +1,10 @@
 package com.dellivery.reschedule;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
@@ -11,10 +14,34 @@ import org.springframework.web.bind.annotation.*;
 @Profile({"hosted","hosted-demo-test"})
 @ConditionalOnProperty(name="dellivery.hosted.demo-enabled",havingValue="true")
 class HostedDemoController {
+    record DemoLogin(String accessCode) {}
+    record DemoSession(String token,String role,int expiresInSeconds) {}
     private final HostedDemoConfiguration.Runtime runtime;
-    HostedDemoController(HostedDemoConfiguration.Runtime runtime){this.runtime=runtime;}
+    private final String accessCode;
+    HostedDemoController(HostedDemoConfiguration.Runtime runtime,
+            @Value("${dellivery.hosted.demo-access-code:}") String accessCode){
+        this.runtime=runtime;
+        this.accessCode=accessCode==null?"":accessCode.trim();
+    }
 
     @GetMapping("/ui/mode") Map<String,String> mode(){return Map.of("mode","HOSTED_SYNTHETIC");}
+
+    @PostMapping("/ui/demo-session")
+    ResponseEntity<DemoSession> demoSession(@RequestBody(required=false) DemoLogin login){
+        if(accessCode.length()<16||login==null||login.accessCode()==null)return ResponseEntity.status(403).build();
+        byte[] expected=accessCode.getBytes(StandardCharsets.UTF_8);
+        byte[] supplied=login.accessCode().trim().getBytes(StandardCharsets.UTF_8);
+        if(supplied.length>256||!MessageDigest.isEqual(expected,supplied))return ResponseEntity.status(403).build();
+        String token=runtime.grants().issueDemoSession("OPS_ACTION");
+        return ResponseEntity.ok(new DemoSession(token,"OPS_ACTION",HostedDemoGrants.DEMO_SESSION_SECONDS));
+    }
+
+    @PostMapping("/ops/v1/session/revoke")
+    ResponseEntity<Void> revokeOpsSession(@RequestHeader("Authorization") String grant){
+        runtime.grants().require(grant,false);
+        runtime.grants().revoke(grant);
+        return ResponseEntity.noContent().build();
+    }
 
     @GetMapping("/ops/v1/desk") Desk.Result desk(@RequestHeader("Authorization") String grant,
             @RequestParam(defaultValue="") String search,@RequestParam(defaultValue="") String reason,

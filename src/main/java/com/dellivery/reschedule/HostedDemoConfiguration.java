@@ -72,11 +72,13 @@ class HostedDemoConfiguration {
     @Bean @Order(2)
     SecurityFilterChain demoUi(HttpSecurity http) {
         var paths=PathPatternRequestMatcher.withDefaults();
-        return http.securityMatcher(paths.matcher("/ui/**"))
-                .authorizeHttpRequests(access->access.requestMatchers(paths.matcher(HttpMethod.GET,"/ui/**")).permitAll().anyRequest().denyAll())
+        return stateless(http.securityMatcher(paths.matcher("/ui/**"))
+                .authorizeHttpRequests(access->access
+                        .requestMatchers(paths.matcher(HttpMethod.GET,"/ui/**")).permitAll()
+                        .requestMatchers(paths.matcher(HttpMethod.POST,"/ui/demo-session")).access((auth,context)->new AuthorizationDecision(bounded(context.getRequest())))
+                        .anyRequest().denyAll())
                 .headers(headers->headers.contentSecurityPolicy(csp->csp.policyDirectives(
-                        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'none'")))
-                .sessionManagement(session->session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)).build();
+                        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'none'")))).build();
     }
 
     private static HttpSecurity stateless(HttpSecurity http){
