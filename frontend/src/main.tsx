@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { FormEvent } from 'react';
-import { call, detectServerMode, exchangeDemoSession, revokeHostedSession } from './api';
+import { ApiError, call, detectServerMode, exchangeDemoSession, revokeHostedSession } from './api';
 import type { CaseView, Desk, Scan, Customer, Reply } from './api';
 import { BrandMark, formatLabel, MetricCard, SkeletonRows, StatusBadge } from './components';
 import {
@@ -109,8 +109,17 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
     if (!entered) return;
     setError('');
     if (mode === 'customer') {
-      setCustomerToken(entered);
-      setDraftGrant('');
+      setLoading(true);
+      try {
+        await call<Customer>('/customer/case', entered, undefined, 'customer');
+        setCustomerToken(entered);
+        setDraftGrant('');
+        setError('');
+      } catch (err) {
+        setError((err as Error).message);
+      } finally {
+        setLoading(false);
+      }
       return;
     }
     setLoading(true);
@@ -719,54 +728,224 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
   );
 }
 
+const CHAT_COPY: Record<'EN' | 'HI' | 'HINGLISH' | 'TA', {
+  title: string; subtitle: string; close: string; support: string;
+  placeholder: string; send: string; languageLabel: string; suggestionsLabel: string;
+  confirmPrompt: string; confirmBtn: string; typing: string; you: string; desk: string;
+  expiredTitle: string; expiredBody: string; expiredCta: string; verifying: string;
+  note: string; retry: string; failed: string; quiet: string;
+  suggestions: { label: string; text: string }[];
+}> = {
+  EN: {
+    title: 'Delivery conversation', subtitle: 'Confirm a feasible delivery date and window, or choose a safe alternative.',
+    close: 'Close session', support: 'Dellivery support', placeholder: 'Type your message…', send: 'Send',
+    languageLabel: 'Language', suggestionsLabel: 'Quick replies',
+    confirmPrompt: 'Explicit confirmation required to authorize this change.', confirmBtn: 'Confirm current recap',
+    typing: 'Dellivery is responding…', you: 'You', desk: 'Dellivery',
+    expiredTitle: 'Session expired or unavailable',
+    expiredBody: 'This participant token has expired, been revoked, or is invalid. No further requests will be sent. Request a fresh token from the Operations desk to continue.',
+    expiredCta: 'Enter a new token', verifying: 'Verifying session…',
+    note: 'Guided delivery assistant · Deterministic policy engine (no live LLM)',
+    retry: 'Retry', failed: 'Message not delivered.', quiet: 'Messages are paused because you opted out of contact.',
+    suggestions: [
+      { label: 'Tomorrow evening', text: 'Deliver tomorrow evening' },
+      { label: 'Why did it fail?', text: 'Why was my delivery unsuccessful?' },
+      { label: 'Pay online instead', text: 'I want to pay online instead' },
+      { label: 'Stop messages', text: 'Please stop messaging me.' },
+    ],
+  },
+  HI: {
+    title: 'डिलीवरी बातचीत', subtitle: 'उपलब्ध डिलीवरी तारीख और समय चुनें, या सुरक्षित विकल्प चुनें।',
+    close: 'सत्र बंद करें', support: 'Dellivery सहायता', placeholder: 'अपना संदेश लिखें…', send: 'भेजें',
+    languageLabel: 'भाषा', suggestionsLabel: 'त्वरित विकल्प',
+    confirmPrompt: 'इस बदलाव की अनुमति देने के लिए स्पष्ट पुष्टि आवश्यक है।', confirmBtn: 'सारांश की पुष्टि करें',
+    typing: 'Dellivery जवाब दे रहा है…', you: 'आप', desk: 'Dellivery',
+    expiredTitle: 'सत्र समाप्त हो गया है',
+    expiredBody: 'यह टोकन समाप्त, रद्द या अमान्य है। आगे कोई अनुरोध नहीं भेजा जाएगा। कृपया ऑपरेशंस डेस्क से नया टोकन लें।',
+    expiredCta: 'नया टोकन दर्ज करें', verifying: 'सत्र की जाँच हो रही है…',
+    note: 'निर्देशित डिलीवरी सहायक · निर्धारित नीति इंजन (कोई लाइव LLM नहीं)',
+    retry: 'पुनः प्रयास करें', failed: 'संदेश नहीं भेजा जा सका।', quiet: 'संपर्क बंद होने के कारण संदेश रोके गए हैं।',
+    suggestions: [
+      { label: 'कल शाम डिलीवरी', text: 'कल शाम डिलीवरी कर दीजिए' },
+      { label: 'डिलीवरी क्यों रुकी?', text: 'मेरी डिलीवरी क्यों नहीं हुई?' },
+      { label: 'ऑनलाइन भुगतान', text: 'ऑनलाइन भुगतान करना है' },
+      { label: 'संदेश बंद करें', text: 'मैसेज मत करो' },
+    ],
+  },
+  HINGLISH: {
+    title: 'Delivery conversation', subtitle: 'Available delivery date aur window choose karein, ya safe option batayein.',
+    close: 'Session band karein', support: 'Dellivery support', placeholder: 'Apna message likhein…', send: 'Bhejein',
+    languageLabel: 'Language', suggestionsLabel: 'Quick replies',
+    confirmPrompt: 'Is change ko authorize karne ke liye explicit confirm zaroori hai.', confirmBtn: 'Recap confirm karein',
+    typing: 'Dellivery reply kar raha hai…', you: 'Aap', desk: 'Dellivery',
+    expiredTitle: 'Session expire ho gaya hai',
+    expiredBody: 'Ye participant token expire, revoke ya invalid ho gaya hai. Aage koi request nahi bheji jayegi. Operations desk se naya token lein.',
+    expiredCta: 'Naya token dalein', verifying: 'Session verify ho raha hai…',
+    note: 'Guided delivery assistant · Deterministic policy engine (no live LLM)',
+    retry: 'Retry', failed: 'Message deliver nahi hua.', quiet: 'Contact opt-out ke karan messages band hain.',
+    suggestions: [
+      { label: 'Kal shaam ko', text: 'Kal shaam ko delivery kar dena' },
+      { label: 'Fail kyu hui?', text: 'Delivery fail kyu hui?' },
+      { label: 'Online pay karna hai', text: 'Cash nahi hai, online pay kar sakta hoon?' },
+      { label: 'Message band karo', text: 'message mat karo' },
+    ],
+  },
+  TA: {
+    title: 'விநியோக உரையாடல்', subtitle: 'ஏற்ற விநியோக தேதி மற்றும் நேரத்தைத் தேர்ந்தெடுக்கவும்.',
+    close: 'அமர்வை மூடு', support: 'Dellivery உதவி', placeholder: 'உங்கள் செய்தியைத் தட்டச்சு செய்க…', send: 'அனுப்பு',
+    languageLabel: 'மொழி', suggestionsLabel: 'விரைவு பதில்கள்',
+    confirmPrompt: 'இந்த மாற்றத்தை அங்கீகரிக்க தெளிவான உறுதிப்படுத்தல் தேவை.', confirmBtn: 'சுருக்கத்தை உறுதி செய்',
+    typing: 'Dellivery பதிலளிக்கிறது…', you: 'நீங்கள்', desk: 'Dellivery',
+    expiredTitle: 'அமர்வு காலாவதியாகிவிட்டது',
+    expiredBody: 'இந்த டோக்கன் காலாவதியாகிவிட்டது அல்லது ரத்து செய்யப்பட்டுள்ளது. புதிய டோக்கனைப் பெறவும்.',
+    expiredCta: 'புதிய டோக்கனை உள்ளிடு', verifying: 'அமர்வு சரிபார்க்கப்படுகிறது…',
+    note: 'வழிகாட்டப்பட்ட விநியோக உதவியாளர் · விதிமுறை அடிப்படையிலான இயந்திரம் (லைவ் LLM இல்லை)',
+    retry: 'மீண்டும் முயற்சி', failed: 'செய்தி அனுப்பப்படவில்லை.', quiet: 'தொடர்பு நிறுத்தப்பட்டதால் செய்திகள் இடைநிறுத்தப்பட்டுள்ளன.',
+    suggestions: [
+      { label: 'நாளை மாலை', text: 'நாளை மாலை விநியோகம் செய்யவும்' },
+      { label: 'ஏன் தோல்வியடைந்தது?', text: 'ஏன் விநியோகம் நடைபெறவில்லை?' },
+      { label: 'ஆன்லைன் பணம்', text: 'ஆன்லைனில் செலுத்தலாமா?' },
+      { label: 'செய்திகளை நிறுத்து', text: 'தொடர்பு கொள்ள வேண்டாம்' },
+    ],
+  },
+};
+
+type ChatMessage = { id: string; text: string; actor: 'customer' | 'desk'; failed?: boolean; commandId?: string; rawText?: string };
+
+function statusFallbackMessage(status: string, lang: string): string {
+  const s = status.toUpperCase();
+  if (s === 'HUMAN_OWNER') {
+    return lang === 'HI' ? 'आपका मामला हमारी सहायता डेस्क को सौंप दिया गया है। हमारी टीम जल्द समीक्षा करेगी।'
+      : lang === 'HINGLISH' ? 'Aapka case support desk ko transfer kar diya gaya hai. Team jald review karegi.'
+      : lang === 'TA' ? 'இந்த வழக்கு எங்கள் உதவி அலுவலகத்திற்கு மாற்றப்பட்டுள்ளது. குழு விரைவில் பரிசீலிக்கும்.'
+      : 'Your conversation is with our support desk. A team member will review it shortly.';
+  }
+  if (s === 'HELD' || s === 'PENDING') {
+    return 'Your instruction is recorded and awaiting verification before confirmation.';
+  }
+  if (s === 'PROTECTED_HOLD') {
+    return 'Protected storage is unavailable right now, so no delivery change was applied.';
+  }
+  return `Status updated: ${formatLabel(status)}.`;
+}
+
 function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo: boolean; onExit: () => void }) {
   const [chat, setChat] = useState<Customer | null>(null);
-  const [messages, setMessages] = useState<{ text: string; actor: 'customer' | 'desk' }[]>([]);
+  const [sessionState, setSessionState] = useState<'verifying' | 'active' | 'expired'>('verifying');
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [langSwitching, setLangSwitching] = useState(false);
   const chatBody = useRef<HTMLDivElement>(null);
   const latestHumanMessage = useRef<number | null>(null);
 
+  const activeLang: 'EN' | 'HI' | 'HINGLISH' | 'TA' =
+    chat?.language === 'HI' || chat?.language === 'HINGLISH' || chat?.language === 'TA' ? chat.language : 'EN';
+  const copy = CHAT_COPY[activeLang] ?? CHAT_COPY.EN;
+
   useEffect(() => {
     let active = true;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const stopPolling = () => { if (timer) { clearInterval(timer); timer = undefined; } };
+
     const refresh = async (initial: boolean) => {
       try {
         const data = await call<Customer>('/customer/case', token, undefined, 'customer');
         if (!active) return;
         setChat(data);
+        setSessionState('active');
+        setError('');
         if (data.opening && (initial || (data.messageSequence !== null && data.messageSequence !== latestHumanMessage.current))) {
           const text = data.opening;
-          setMessages(old => (initial ? [{ text, actor: 'desk' }] : [...old, { text, actor: 'desk' }]));
+          setMessages(old => (initial ? [{ id: crypto.randomUUID(), text, actor: 'desk' }] : [...old, { id: crypto.randomUUID(), text, actor: 'desk' }]));
           latestHumanMessage.current = data.messageSequence;
         }
       } catch (e) {
-        if (active) setError((e as Error).message);
+        if (!active) return;
+        if (e instanceof ApiError && e.status === 403) {
+          stopPolling();
+          setChat(null);
+          setSessionState('expired');
+          setError('');
+          return;
+        }
+        setError((e as Error).message);
       }
     };
     void refresh(true);
-    const timer = setInterval(() => { void refresh(false); }, 10000);
-    return () => { active = false; clearInterval(timer); };
+    timer = setInterval(() => { void refresh(false); }, 10000);
+    return () => { active = false; stopPolling(); };
   }, [token]);
 
   useEffect(() => {
-    chatBody.current?.scrollTo({ top: chatBody.current.scrollHeight, behavior: 'instant' });
-  }, [messages]);
+    chatBody.current?.scrollTo({ top: chatBody.current.scrollHeight, behavior: 'smooth' });
+  }, [messages, busy]);
 
-  async function send(text: string) {
-    if (!text.trim()) return;
+  async function send(text: string, existingCommandId?: string, retryMsgId?: string) {
+    if (!text.trim() || sessionState !== 'active') return;
+    const commandId = existingCommandId ?? crypto.randomUUID();
+    const displayed = text.startsWith('address ') ? 'Protected address supplied' : text;
     setBusy(true);
     setError('');
-    setInput('');
-    const displayed = text.startsWith('address ') ? 'Protected address supplied' : text;
-    setMessages(old => [...old, { text: displayed, actor: 'customer' }]);
+    if (!retryMsgId) setInput('');
+    const msgId = retryMsgId ?? crypto.randomUUID();
+    setMessages(old =>
+      retryMsgId
+        ? old.map(m => (m.id === retryMsgId ? { ...m, failed: false } : m))
+        : [...old, { id: msgId, text: displayed, actor: 'customer', commandId, rawText: text }]
+    );
     try {
-      const reply = await call<Reply | null>('/customer/turns', token, { commandId: crypto.randomUUID(), text }, 'customer');
-      if (reply?.message) setMessages(old => [...old, { text: reply.message ?? '', actor: 'desk' }]);
+      const reply = await call<Reply | null>('/customer/turns', token, { commandId, text }, 'customer');
+      if (reply === null) {
+        setMessages(old => [...old, { id: crypto.randomUUID(), text: copy.quiet, actor: 'desk' }]);
+      } else {
+        const replyText = reply.message?.trim() || statusFallbackMessage(reply.status, activeLang);
+        setMessages(old => [...old, { id: crypto.randomUUID(), text: replyText, actor: 'desk' }]);
+      }
       setChat(await call<Customer>('/customer/case', token, undefined, 'customer'));
     } catch (e) {
+      if (e instanceof ApiError && e.status === 403) {
+        setChat(null);
+        setSessionState('expired');
+        setError('');
+        return;
+      }
+      setMessages(old => old.map(m => (m.id === msgId ? { ...m, failed: true } : m)));
       setError((e as Error).message);
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function switchLanguage(code: string) {
+    if (sessionState !== 'active' || busy || activeLang === code.toUpperCase()) return;
+    setLangSwitching(true);
+    setBusy(true);
+    setError('');
+    try {
+      // Never inject raw "language ..." internal command into the customer transcript.
+      const reply = await call<Reply | null>('/customer/turns', token, { commandId: crypto.randomUUID(), text: 'language ' + code }, 'customer');
+      const updated = await call<Customer>('/customer/case', token, undefined, 'customer');
+      setChat(updated);
+      if (reply?.message) {
+        setMessages(old => {
+          const last = old[old.length - 1];
+          if (last && last.actor === 'desk' && old.length === 1) {
+            return [{ id: crypto.randomUUID(), text: reply.message!, actor: 'desk' }];
+          }
+          return [...old, { id: crypto.randomUUID(), text: reply.message!, actor: 'desk' }];
+        });
+      }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 403) {
+        setChat(null);
+        setSessionState('expired');
+        return;
+      }
+      setError((e as Error).message);
+    } finally {
+      setLangSwitching(false);
       setBusy(false);
     }
   }
@@ -777,21 +956,42 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
       await call('/customer/revoke', token, {}, 'customer');
       onExit();
     } catch (e) {
+      if (e instanceof ApiError && e.status === 403) {
+        onExit();
+        return;
+      }
       setError((e as Error).message);
       setBusy(false);
     }
   }
+
+  if (sessionState === 'expired') {
+    return (
+      <section className="chat-wrap">
+        <div className="chat-expired-card">
+          <div className="empty-icon"><IconLock size={20} /></div>
+          <h2>{copy.expiredTitle}</h2>
+          <p>{copy.expiredBody}</p>
+          <button className="btn btn-primary" onClick={onExit}>
+            {copy.expiredCta}
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  const isSuppressed = sessionState === 'active' && chat?.reply === null;
 
   return (
     <section className="chat-wrap">
       <div className="page-head" style={{ marginBottom: 4 }}>
         <div>
           <span className="eyebrow">Protected synthetic session</span>
-          <h1>Delivery conversation</h1>
-          <p>Confirm a feasible delivery date and window, or choose a safe alternative.</p>
+          <h1>{copy.title}</h1>
+          <p>{copy.subtitle}</p>
         </div>
         <button className="btn btn-secondary" disabled={busy} onClick={() => void close()}>
-          Close session
+          {copy.close}
         </button>
       </div>
 
@@ -799,29 +999,58 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
         <div className="chat-head">
           <div className="chat-avatar" aria-hidden="true">D</div>
           <div className="chat-head-info">
-            <b>Dellivery support</b>
+            <b>{copy.support}</b>
             <small>
               <span className="online-dot" aria-hidden="true" />
               {hostedDemo ? 'Hosted synthetic participant' : 'Local synthetic participant'}
             </small>
           </div>
           <span className="chat-lang-pill">
-            <IconGlobe size={12} /> {chat?.language ?? 'EN'}
+            <IconGlobe size={12} /> {activeLang}
           </span>
         </div>
 
         <div className="chat-status-strip">
-          <span>{chat?.reply ? formatLabel(chat.reply.status) : 'Session ready'}</span>
-          {chat?.reply && <span>Revision {chat.reply.revision}</span>}
+          <span>
+            {sessionState === 'verifying'
+              ? copy.verifying
+              : isSuppressed
+                ? 'Opted out · Messages paused'
+                : chat?.reply
+                  ? formatLabel(chat.reply.status)
+                  : 'Connected · Ready'}
+          </span>
+          {chat?.reply && <span>Rev {chat.reply.revision}</span>}
         </div>
 
         <div className="chat-body" ref={chatBody} aria-live="polite">
-          {messages.map((msg, i) => (
-            <div key={i} className={'msg-group ' + msg.actor}>
-              <span className="msg-sender">{msg.actor === 'desk' ? 'Dellivery' : 'You'}</span>
-              <div className={'bubble ' + msg.actor}>{msg.text}</div>
+          {sessionState === 'verifying' && !messages.length && (
+            <div className="chat-loading"><span className="spinner dark" /> <span>{copy.verifying}</span></div>
+          )}
+          {messages.map(msg => (
+            <div key={msg.id} className={'msg-group ' + msg.actor}>
+              <span className="msg-sender">{msg.actor === 'desk' ? copy.desk : copy.you}</span>
+              <div className={'bubble ' + msg.actor + (msg.failed ? ' failed' : '')}>{msg.text}</div>
+              {msg.failed && msg.rawText && (
+                <div className="msg-failed-bar">
+                  <span>{copy.failed}</span>
+                  <button
+                    className="text-link"
+                    disabled={busy}
+                    onClick={() => void send(msg.rawText!, msg.commandId, msg.id)}
+                  >
+                    {copy.retry}
+                  </button>
+                </div>
+              )}
             </div>
           ))}
+          {busy && !langSwitching && (
+            <div className="msg-group desk">
+              <span className="msg-sender">{copy.desk}</span>
+              <div className="bubble desk typing"><span className="typing-dots"><i /><i /><i /></span> {copy.typing}</div>
+            </div>
+          )}
           {error && (
             <div className="alert danger" role="alert">
               <IconAlertTriangle size={15} />
@@ -832,19 +1061,34 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
 
         {chat?.confirmation && (
           <div className="chat-confirm-bar">
-            <span>Explicit confirmation required to authorize this change.</span>
+            <span>{copy.confirmPrompt}</span>
             <button className="confirm-chat" disabled={busy} onClick={() => void send(chat.confirmation ?? '')}>
-              Confirm current recap
+              {copy.confirmBtn}
             </button>
           </div>
         )}
 
+        {sessionState === 'active' && !isSuppressed && (
+          <div className="quick suggestions">
+            <span className="quick-label">{copy.suggestionsLabel}</span>
+            {copy.suggestions.map(s => (
+              <button key={s.label} onClick={() => void send(s.text)} disabled={busy}>{s.label}</button>
+            ))}
+          </div>
+        )}
+
         <div className="quick">
-          <span className="quick-label">Language</span>
-          <button onClick={() => void send('language en')} disabled={busy}>English</button>
-          <button onClick={() => void send('language hi')} disabled={busy}>हिन्दी</button>
-          <button onClick={() => void send('language hinglish')} disabled={busy}>Hinglish</button>
-          <button onClick={() => void send('language ta')} disabled={busy}>தமிழ்</button>
+          <span className="quick-label">{copy.languageLabel}</span>
+          {([['en', 'English'], ['hi', 'हिन्दी'], ['hinglish', 'Hinglish'], ['ta', 'தமிழ்']] as const).map(([code, lbl]) => (
+            <button
+              key={code}
+              className={activeLang === code.toUpperCase() ? 'active' : ''}
+              onClick={() => void switchLanguage(code)}
+              disabled={busy || sessionState !== 'active'}
+            >
+              {lbl}
+            </button>
+          ))}
         </div>
 
         <form className="chat-compose" onSubmit={e => { e.preventDefault(); void send(input); }}>
@@ -853,13 +1097,14 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
             aria-label="Message"
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder="Your message"
-            disabled={busy || chat?.reply === null}
+            placeholder={isSuppressed ? copy.quiet : copy.placeholder}
+            disabled={busy || sessionState !== 'active' || isSuppressed}
           />
-          <button className="btn btn-primary" disabled={busy || !input.trim() || chat?.reply === null}>
-            <IconSend size={14} /> Send
+          <button className="btn btn-primary" disabled={busy || !input.trim() || sessionState !== 'active' || isSuppressed}>
+            <IconSend size={14} /> {copy.send}
           </button>
         </form>
+        <div className="chat-engine-note">{copy.note}</div>
       </div>
     </section>
   );

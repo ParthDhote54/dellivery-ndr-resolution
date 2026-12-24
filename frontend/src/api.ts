@@ -47,15 +47,27 @@ export async function revokeHostedSession(token: string): Promise<void> {
   try { await fetch('/ops/v1/session/revoke', {method: 'POST', headers: {'Authorization': 'Bearer ' + token}, cache: 'no-store'}); }
   catch { /* best-effort logout */ }
 }
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
 export async function call<T>(path: string, token: string, body?: unknown, role: 'ops' | 'customer' = 'ops'): Promise<T> {
   const target = hostedDemo && role==='ops' && path.startsWith('/local/') ? '/ops/v1/'+path.slice('/local/'.length) : path;
   const credential: Record<string,string> = role==='customer' ? {'X-Dellivery-Customer':token} : hostedDemo ? {'Authorization':'Bearer '+token} : {'X-Dellivery-Grant':token};
-  const response = await fetch(target, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: {...credential, ...(body === undefined ? {} : {'Content-Type':'application/json'}) },
-    body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store'
-  });
-  if (!response.ok) throw new Error(response.status === 403 ? 'Access denied. Verify your session and role.' : response.status === 409 ? 'The case changed. Refresh before trying again.' : response.status === 503 ? 'Service busy or unavailable. Refresh and inspect the case.' : 'Request could not be completed (' + response.status + ').');
+  let response: Response;
+  try {
+    response = await fetch(target, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: {...credential, ...(body === undefined ? {} : {'Content-Type':'application/json'}) },
+      body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store'
+    });
+  } catch {
+    throw new ApiError(0, 'Network error. Please check your connection and retry.');
+  }
+  if (!response.ok) throw new ApiError(response.status, response.status === 403 ? (role === 'customer' ? 'This conversation link has expired, been revoked, or is invalid.' : 'Access denied. Verify your session and role.') : response.status === 409 ? 'The case changed. Refresh before trying again.' : response.status === 503 ? 'Service busy or unavailable. Please retry in a moment.' : 'Request could not be completed (' + response.status + ').');
   if(response.status === 204) return null as T;
   return response.json() as Promise<T>;
 }

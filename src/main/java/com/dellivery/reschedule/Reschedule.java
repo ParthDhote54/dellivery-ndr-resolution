@@ -84,7 +84,14 @@ final class Reschedule {
         if(row.suppressed()) return new Plan(null,null);
         if(row.epoch()>0&&!store.repeat(id,command)){
             store.replyReceived(row);store.event(id,command,"HUMAN_INBOUND",row.revision());
-            return new Plan(null,reply(row,store.latest(id)));
+            var prior=store.latest(id);
+            var existing=reply(row,prior);
+            if(existing!=null&&existing.message()!=null)return new Plan(null,existing);
+            return new Plan(null,new Reply("HUMAN_OWNER",row.revision(),row.language().text(
+                    "Your message has been logged for our support desk. A team member will review this delivery shortly.",
+                    "आपका संदेश हमारी सहायता डेस्क को भेज दिया गया है। हमारी टीम जल्द ही समीक्षा करेगी।",
+                    "Aapka message hamari support desk ko bhej diya gaya hai. Team jald review karegi.",
+                    "உங்கள் செய்தி எங்கள் உதவி அலுவலகத்திற்கு அனுப்பப்பட்டுள்ளது. எங்கள் குழு விரைவில் பரிசீலிக்கும்.")));
         }
         if(store.repeat(id,command)||!canAutomate(row)) return new Plan(null,reply(row,store.latest(id)));
         store.replyReceived(row);
@@ -101,7 +108,11 @@ final class Reschedule {
         var brand=store.policies.lockCurrent(row.brand());
         if(input.kind()==ConversationPolicy.Kind.HANDOFF) {
             store.claim(row);store.event(id,command,"REQUESTED_HANDOFF",row.revision());
-            return new Plan(null,new Reply("HUMAN_OWNER",row.revision(),null));
+            return new Plan(null,new Reply("HUMAN_OWNER",row.revision(),row.language().text(
+                    "I've transferred this conversation to our support desk. A team member will review your case shortly.",
+                    "मैंने यह बातचीत हमारी सहायता डेस्क को सौंप दी है। हमारी टीम जल्द ही आपके मामले की समीक्षा करेगी।",
+                    "Maine ye case support desk ko transfer kar diya hai. Team jald review karegi.",
+                    "இந்த உரையாடலை எங்கள் உதவி அலுவலகத்திற்கு மாற்றியுள்ளேன். குழு விரைவில் பரிசீலிக்கும்.")));
         }
         if(input.kind()==ConversationPolicy.Kind.CLOSE_POLITELY){
             store.claim(row);store.event(id,command,"ORDER_DENIAL",row.revision());
@@ -218,16 +229,22 @@ final class Reschedule {
             return new Plan(action,new Reply(action==null?"HELD":"PENDING",row.revision(),null));
         }
         // A stale or generic confirmation re-displays the existing recap without authorizing it.
-        // Two unrelated unclear turns with no current candidate transfer to the desk.
-        if(current==null&&input.kind()==ConversationPolicy.Kind.CLARIFY&&!text.equalsIgnoreCase("yes")) {
+        // Guided questions (reason, cash options, exact clock-time limits, partial dates) answer clearly without premature handoff.
+        boolean guided=current==null&&input.kind()==ConversationPolicy.Kind.CLARIFY&&NaturalConversation.isGuidedQuestion(text,row.reason());
+        if(current==null&&input.kind()==ConversationPolicy.Kind.CLARIFY&&!text.equalsIgnoreCase("yes")&&!guided) {
             store.clarify(row);
             if(row.clarifications()>=1) {
                 store.claim(row);store.event(id,command,"CLARIFICATION_HANDOFF",row.revision());
-                return new Plan(null,new Reply("HUMAN_OWNER",row.revision(),null));
+                return new Plan(null,new Reply("HUMAN_OWNER",row.revision(),row.language().text(
+                        "I couldn't safely match that to a delivery instruction, so I've handed this case to our support desk for review.",
+                        "मैं इसे सुरक्षित रूप से किसी डिलीवरी निर्देश से नहीं जोड़ सका, इसलिए मैंने यह मामला सहायता डेस्क को सौंप दिया है।",
+                        "Main is message ko safely kisi delivery instruction se match nahi kar saka, isliye case support desk ko hand off kar diya hai.",
+                        "இதை பாதுகாப்பாக விநியோக அறிவுறுத்தலுடன் பொருத்த முடியவில்லை; எனவே இந்த வழக்கை உதவி அலுவலகத்திடம் ஒப்படைத்துள்ளேன்.")));
             }
         }
         store.event(id,command,"CLARIFY",row.revision());
-        return new Plan(null,new Reply("CLARIFY",row.revision(),current==null?opening(row)
+        return new Plan(null,new Reply("CLARIFY",row.revision(),current==null
+                ?NaturalConversation.guideMessage(text,row.reason(),row.language())
                 :row.language().recap(current.value(),row.revision(),revealAddress)));
     }
 

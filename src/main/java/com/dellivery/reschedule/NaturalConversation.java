@@ -210,6 +210,113 @@ final class NaturalConversation {
                 ||raw!=null&&raw.contains("|");
     }
 
+    static boolean isGuidedQuestion(String raw, String reason) {
+        String s = phrase(raw);
+        return isReasonQuestion(s) || isNoCashNote(s) || isExactTimeRequest(s)
+                || isUnavailableNote(s) || isRescheduleRequest(s) || isPartialDate(s);
+    }
+
+    private static boolean isReasonQuestion(String s) {
+        return has(s, "why|reason|failed|unsuccessful|what happened|kyu|kyun|kyon|वजह|क्यों|ஏன்|காரணம்")
+                && has(s, "delivery|parcel|order|failed|unsuccessful|attempt|nahi|नहीं|விநியோகம்|பார்சல்|ஆர்டர்|why|reason|kyu|kyun|ஏன்");
+    }
+
+    private static boolean isNoCashNote(String s) {
+        return has(s, "no cash|don't have cash|dont have cash|without cash|cash not ready|cash nahi|cash nahin|paise nahi|paisa nahi|नकद नहीं|पैसे नहीं|பணம் இல்லை|காசு இல்லை");
+    }
+
+    private static boolean isExactTimeRequest(String s) {
+        return Pattern.compile("(?i)\\b[0-9]{1,2}(?::[0-9]{2})?\\s*(?:am|pm|बजे|மணி)\\b").matcher(s).find()
+                || has(s, "after 6|after 7|after 8|before 9|exact time|baje ke baad");
+    }
+
+    private static boolean isUnavailableNote(String s) {
+        return has(s, "not available|won't be available|wont be available|unavailable|not at home|not home|away|out of town|busy tomorrow|ghar par nahi|ghar pe nahi|nahi milunga|nahi rahunga|उपलब्ध नहीं|घर पर नहीं|கிடைக்க மாட்டேன்|வீட்டில் இல்லை");
+    }
+
+    private static boolean isRescheduleRequest(String s) {
+        return has(s, "reschedule|change my delivery|change delivery|change date|different date|later date|another day|next day|postpone|delivery date|date change|tarikh badal|तारीख बदल|தேதியை மாற்ற");
+    }
+
+    private static boolean isPartialDate(String s) {
+        return has(s, "today|tomorrow|kal|parso|aaj|आज|कल|परसों|நாளை|இன்று|monday|tuesday|wednesday|thursday|friday|saturday|sunday")
+                || Pattern.compile("\\d{4}-\\d{2}-\\d{2}").matcher(s).find();
+    }
+
+    static String guideMessage(String raw, String reason, Language language) {
+        String s = phrase(raw);
+        if (isReasonQuestion(s)) {
+            String cause = switch (reason == null ? "" : reason) {
+                case "ADDRESS_ISSUE" -> language.text(
+                        "the delivery address needed confirmation or correction",
+                        "डिलीवरी पते की पुष्टि या सुधार की आवश्यकता थी",
+                        "delivery address confirm ya update karna zaroori tha",
+                        "விநியோக முகவரி உறுதிப்படுத்தப்பட அல்லது திருத்தப்பட வேண்டியிருந்தது");
+                case "COD_NOT_READY" -> language.text(
+                        "cash on delivery was not ready at the time of attempt",
+                        "डिलीवरी के समय नकद भुगतान उपलब्ध नहीं था",
+                        "delivery ke waqt cash ready nahi tha",
+                        "விநியோகத்தின் போது பணம் தயாராக இல்லை");
+                case "CUSTOMER_REFUSED" -> language.text(
+                        "the shipment was marked as refused during the attempt",
+                        "डिलीवरी के समय पार्सल लेने से मना किया गया था",
+                        "attempt ke dauran parcel refuse mark hua tha",
+                        "விநியோக முயற்சியின் போது பார்சல் மறுக்கப்பட்டது");
+                case "FUTURE_DELIVERY_REQUESTED" -> language.text(
+                        "a future delivery date was requested",
+                        "भविष्य की डिलीवरी तारीख मांगी गई थी",
+                        "future delivery date request ki gayi thi",
+                        "எதிர்கால விநியோக தேதி கோரப்பட்டது");
+                default -> language.text(
+                        "you could not be reached during the previous delivery attempt",
+                        "पिछली डिलीवरी कोशिश के समय आपसे संपर्क नहीं हो सका",
+                        "pichhli delivery attempt par aapse contact nahi ho saka",
+                        "கடந்த விநியோக முயற்சியின் போது உங்களைத் தொடர்பு கொள்ள முடியவில்லை");
+            };
+            return language.text(
+                    "Your last delivery attempt was unsuccessful because " + cause + ". You can choose a delivery day (today to +3 days, excluding Sunday) and window (morning, afternoon, or evening).",
+                    "पिछली डिलीवरी इसलिए पूरी नहीं हो सकी क्योंकि " + cause + "। आप आज से अगले 3 दिनों में (रविवार छोड़कर) सुबह, दोपहर या शाम चुन सकते हैं।",
+                    "Aapki pichhli delivery isliye nahi hui kyunki " + cause + ". Aap aaj se +3 dino mein (Sunday chhodkar) morning, afternoon ya evening choose kar sakte hain.",
+                    "உங்கள் கடந்த விநியோகம் தோல்வியடைந்ததற்குக் காரணம்: " + cause + ". இன்றிலிருந்து 3 நாட்களுக்குள் (ஞாயிறு தவிர) காலை, மதியம் அல்லது மாலை நேரத்தைத் தேர்ந்தெடுக்கலாம்.");
+        }
+        if (isNoCashNote(s)) {
+            if ("COD_NOT_READY".equals(reason)) {
+                return language.text(
+                        "No problem. Since cash isn't ready, you can ask to switch this order to prepaid mode (payment stays pending until completed through the courier link) or reschedule for another day and window (morning, afternoon, or evening).",
+                        "कोई बात नहीं। नकद उपलब्ध नहीं होने पर आप प्रीपेड मोड चुन सकते हैं (भुगतान कूरियर लिंक से होगा) या किसी अन्य दिन सुबह/दोपहर/शाम के लिए डिलीवरी रीशेड्यूल कर सकते हैं।",
+                        "Koi baat nahi. Agar cash ready nahi hai, to aap prepaid mode choose kar sakte hain (payment courier link se hoga) ya kisi aur din morning/afternoon/evening reschedule kar sakte hain.",
+                        "பரவாயில்லை. பணம் தயாராக இல்லாததால், ஆன்லைன் (prepaid) முறைக்கு மாறலாம் அல்லது வேறு நாள் காலை/மதியம்/மாலைக்கு மாற்றலாம்.");
+            }
+            return language.text(
+                    "Payment-mode changes are only available for cash-not-ready deliveries. For this shipment, you can choose a new delivery day and window (morning, afternoon, or evening) or ask for our desk.",
+                    "भुगतान मोड बदलाव केवल कैश-नॉट-रेडी डिलीवरी के लिए उपलब्ध है। इस पार्सल के लिए आप नई तारीख और समय चुन सकते हैं या डेस्क से बात कर सकते हैं।",
+                    "Payment mode change sirf COD-not-ready shipments ke liye available hai. Is parcel ke liye aap nayi date aur slot choose kar sakte hain ya desk se baat kar sakte hain.",
+                    "கட்டண முறை மாற்றம் பணம் தயாராக இல்லாத ஆர்டர்களுக்கு மட்டுமே கிடைக்கும். இந்த பார்சலுக்கு புதிய தேதி மற்றும் நேரத்தைத் தேர்ந்தெடுக்கலாம்.");
+        }
+        if (isExactTimeRequest(s)) {
+            return language.text(
+                    "I can't promise an exact clock time like 6 PM, only supported delivery windows: morning, afternoon, or evening. Please share your preferred day (today to +3 days, no Sunday) and one of those windows.",
+                    "मैं सटीक समय का वादा नहीं कर सकता, केवल सुबह, दोपहर या शाम के स्लॉट उपलब्ध हैं। कृपया पसंदीदा दिन (रविवार छोड़कर) और एक स्लॉट बताएं।",
+                    "Exact clock time promise nahi kar sakta, sirf morning, afternoon ya evening windows available hain. Please apna preferred day (Sunday chhodkar) aur window batayein.",
+                    "துல்லியமான நேரத்தை உறுதியளிக்க முடியாது; காலை, மதியம் அல்லது மாலை ஆகிய நேரங்கள் மட்டுமே உள்ளன. தயவுசெய்து விருப்பமான நாளும் நேரமும் சொல்லவும்.");
+        }
+        if (isUnavailableNote(s)) {
+            return language.text(
+                    "Got it — thanks for letting us know. Please share an alternate day (today to +3 days, excluding Sunday) and a preferred window: morning, afternoon, or evening.",
+                    "समझ गया — बताने के लिए धन्यवाद। कृपया कोई दूसरा दिन (रविवार छोड़कर) और समय (सुबह, दोपहर या शाम) बताएं।",
+                    "Samajh gaya — batane ke liye shukriya. Please koi aur din (Sunday chhodkar) aur slot (morning, afternoon ya evening) batayein.",
+                    "புரிந்தது — தெரிவித்ததற்கு நன்றி. தயவுசெய்து வேறு நாள் (ஞாயிறு தவிர) மற்றும் காலை, மதியம் அல்லது மாலை நேரத்தைத் தெரிவிக்கவும்.");
+        }
+        if (isRescheduleRequest(s) || isPartialDate(s)) {
+            return language.text(
+                    "Sure, I can help reschedule this delivery. Please share both the exact day (today to +3 days, excluding Sunday) and your preferred window: morning, afternoon, or evening.",
+                    "ज़रूर, मैं डिलीवरी रीशेड्यूल करने में मदद कर सकता हूँ। कृपया तारीख (आज से +3 दिन, रविवार छोड़कर) और समय (सुबह, दोपहर या शाम) दोनों बताएं।",
+                    "Bilkul, delivery reschedule karne mein help kar sakta hoon. Please exact day (aaj se +3 din, Sunday chhodkar) aur window (morning, afternoon ya evening) dono batayein.",
+                    "நிச்சயமாக, விநியோகத்தை மாற்ற உதவுகிறேன். தயவுசெய்து தேதி (இன்றிலிருந்து +3 நாட்கள், ஞாயிறு தவிர) மற்றும் காலை, மதியம் அல்லது மாலை இரண்டையும் தெரிவிக்கவும்.");
+        }
+        return language.opening(reason);
+    }
+
     private static String boundary(String words){return "(?<![\\p{L}\\p{M}\\p{N}])(?:"+words+")(?![\\p{L}\\p{M}\\p{N}])";}
     private static boolean has(String text,String words){return Pattern.compile(boundary(words)).matcher(text).find();}
 }
