@@ -1,24 +1,49 @@
 /* Dellivery Design System Tokens
- * Architectural light workspace + grounded obsidian navigation rail
- * Single restrained cobalt accent (#344891) matching Parth's design benchmark.
- * Zero external font CDNs (100% CSP default-src 'self' compliant).
+ * Locally hosted Inter Variable + Geist Mono (WOFF2, 100% CSP default-src 'self').
+ * Exact enterprise typography scale inspired by Linear, Stripe Dashboard, and Parth's portfolio.
  */
 
-:root {
-  /* Typography */
-  --font-display: "Segoe UI Variable Display", "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: "Segoe UI Variable Text", "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", ui-monospace, Consolas, monospace;
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../assets/fonts/inter-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
 
-  /* Type Scale */
-  --text-xs: 0.6875rem;   /* 11px */
-  --text-sm: 0.78125rem;  /* 12.5px */
-  --text-base: 0.875rem;  /* 14px */
-  --text-md: 0.9375rem;   /* 15px */
-  --text-lg: 1.0625rem;   /* 17px */
-  --text-xl: 1.375rem;    /* 22px */
-  --text-2xl: 1.75rem;    /* 28px */
-  --text-kpi: 2rem;       /* 32px */
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../assets/fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../assets/fonts/geist-mono-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  /* Typography Families */
+  --font-display: "Inter Variable", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter Variable", system-ui, -apple-system, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  /* Exact Enterprise Typography Scale */
+  --text-status: 0.75rem;      /* 12px — status indicators, table headers */
+  --text-secondary: 0.8125rem; /* 13px — secondary text, form labels */
+  --text-table: 0.875rem;      /* 14px — table content, buttons, body */
+  --text-card: 1rem;           /* 16px — card headings */
+  --text-section: 1.1875rem;   /* 19px — section headings */
+  --text-page: 1.9375rem;      /* 31px — page headings */
+  --text-kpi: 2.125rem;        /* 34px — KPI numbers */
 
   /* Warm Architectural Surfaces */
   --bg: #f6f6f1;
@@ -32,11 +57,11 @@
   --border-subtle: #e7e8e2;
   --border-strong: #bfc2b9;
 
-  /* Ink */
-  --text: #161c20;
-  --text-secondary: #3c454c;
-  --muted: #5a636b;
-  --subtle: #747d85;
+  /* High-Contrast Ink */
+  --text: #11161a;
+  --text-secondary: #343d45;
+  --muted: #525b63;
+  --subtle: #667079;
 
   /* Grounded Obsidian Navigation Rail */
   --rail: #12171a;
@@ -44,7 +69,7 @@
   --rail-active: #232d33;
   --rail-border: #252f35;
   --rail-text: #eef0ec;
-  --rail-muted: #98a2a9;
+  --rail-muted: #9aa4ac;
 
   /* Signature Restrained Cobalt Accent */
   --accent: #344891;
@@ -54,30 +79,30 @@
   --focus: #4c64be;
 
   /* Semantic Status Palette */
-  --ok-text: #165e3d;
+  --ok-text: #15593a;
   --ok-bg: #e7f4ed;
-  --ok-border: #bfdcca;
+  --ok-border: #bcdac8;
   --ok-dot: #1f8a59;
 
-  --warn-text: #8c4f0a;
+  --warn-text: #864b08;
   --warn-bg: #fdf3e1;
-  --warn-border: #ebd09e;
+  --warn-border: #e9cd99;
   --warn-dot: #c97a16;
 
-  --danger-text: #962a26;
+  --danger-text: #922622;
   --danger-bg: #fcebeb;
-  --danger-border: #edc5c4;
+  --danger-border: #ebc2c1;
   --danger-dot: #c93b35;
 
-  --info-text: #2c3e75;
+  --info-text: #2a3c74;
   --info-bg: #edf0fa;
-  --info-border: #c8d1ec;
+  --info-border: #c6cfeb;
 
-  --neutral-text: #414c54;
+  --neutral-text: #38434b;
   --neutral-bg: #f1f2ee;
-  --neutral-border: #d6d8d1;
+  --neutral-border: #d4d6cf;
 
-  /* Radii (crisp, restrained) */
+  /* Radii */
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 10px;
@@ -90,8 +115,8 @@
   --shadow-md: 0 4px 16px rgba(18, 23, 26, 0.06);
 
   /* Layout */
-  --rail-width: 240px;
-  --topbar-height: 58px;
+  --rail-width: 244px;
+  --topbar-height: 60px;
 
   /* Motion */
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -99,10 +124,12 @@
 
   font-family: var(--font-sans);
   font-size: 16px;
-  line-height: 1.45;
+  line-height: 1.5;
   color: var(--text);
   background: var(--bg);
   font-synthesis: none;
+  font-optical-sizing: auto;
+  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   color-scheme: light;
