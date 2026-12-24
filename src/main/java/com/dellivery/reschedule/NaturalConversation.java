@@ -274,10 +274,10 @@ final class NaturalConversation {
                         "கடந்த விநியோக முயற்சியின் போது உங்களைத் தொடர்பு கொள்ள முடியவில்லை");
             };
             return language.text(
-                    "Your last delivery attempt was unsuccessful because " + cause + ". You can choose a delivery day (today to +3 days, excluding Sunday) and window (morning, afternoon, or evening).",
-                    "पिछली डिलीवरी इसलिए पूरी नहीं हो सकी क्योंकि " + cause + "। आप आज से अगले 3 दिनों में (रविवार छोड़कर) सुबह, दोपहर या शाम चुन सकते हैं।",
-                    "Aapki pichhli delivery isliye nahi hui kyunki " + cause + ". Aap aaj se +3 dino mein (Sunday chhodkar) morning, afternoon ya evening choose kar sakte hain.",
-                    "உங்கள் கடந்த விநியோகம் தோல்வியடைந்ததற்குக் காரணம்: " + cause + ". இன்றிலிருந்து 3 நாட்களுக்குள் (ஞாயிறு தவிர) காலை, மதியம் அல்லது மாலை நேரத்தைத் தேர்ந்தெடுக்கலாம்.");
+                    "Your last delivery attempt was unsuccessful because " + cause + ". You can choose a delivery day (within the next three days, excluding Sunday) and window (morning, afternoon, or evening).",
+                    "पिछली डिलीवरी इसलिए पूरी नहीं हो सकी क्योंकि " + cause + "। आप अगले 3 दिनों में (रविवार छोड़कर) सुबह, दोपहर या शाम चुन सकते हैं।",
+                    "Aapki pichhli delivery isliye nahi hui kyunki " + cause + ". Aap agle teen dino mein (Sunday chhodkar) morning, afternoon ya evening choose kar sakte hain.",
+                    "உங்கள் கடந்த விநியோகம் தோல்வியடைந்ததற்குக் காரணம்: " + cause + ". அடுத்த மூன்று நாட்களுக்குள் (ஞாயிறு தவிர) காலை, மதியம் அல்லது மாலை நேரத்தைத் தேர்ந்தெடுக்கலாம்.");
         }
         if (isNoCashNote(s)) {
             if ("COD_NOT_READY".equals(reason)) {
@@ -295,24 +295,24 @@ final class NaturalConversation {
         }
         if (isExactTimeRequest(s)) {
             return language.text(
-                    "I can't promise an exact clock time like 6 PM, only supported delivery windows: morning, afternoon, or evening. Please share your preferred day (today to +3 days, no Sunday) and one of those windows.",
+                    "I can't promise an exact clock time like 6 PM, only supported delivery windows: morning, afternoon, or evening. Please share your preferred day (within the next three days, no Sunday) and one of those windows.",
                     "मैं सटीक समय का वादा नहीं कर सकता, केवल सुबह, दोपहर या शाम के स्लॉट उपलब्ध हैं। कृपया पसंदीदा दिन (रविवार छोड़कर) और एक स्लॉट बताएं।",
                     "Exact clock time promise nahi kar sakta, sirf morning, afternoon ya evening windows available hain. Please apna preferred day (Sunday chhodkar) aur window batayein.",
                     "துல்லியமான நேரத்தை உறுதியளிக்க முடியாது; காலை, மதியம் அல்லது மாலை ஆகிய நேரங்கள் மட்டுமே உள்ளன. தயவுசெய்து விருப்பமான நாளும் நேரமும் சொல்லவும்.");
         }
         if (isUnavailableNote(s)) {
             return language.text(
-                    "Got it — thanks for letting us know. Please share an alternate day (today to +3 days, excluding Sunday) and a preferred window: morning, afternoon, or evening.",
+                    "Got it — thanks for letting us know. Please share an alternate day (within the next three days, excluding Sunday) and a preferred window: morning, afternoon, or evening.",
                     "समझ गया — बताने के लिए धन्यवाद। कृपया कोई दूसरा दिन (रविवार छोड़कर) और समय (सुबह, दोपहर या शाम) बताएं।",
                     "Samajh gaya — batane ke liye shukriya. Please koi aur din (Sunday chhodkar) aur slot (morning, afternoon ya evening) batayein.",
                     "புரிந்தது — தெரிவித்ததற்கு நன்றி. தயவுசெய்து வேறு நாள் (ஞாயிறு தவிர) மற்றும் காலை, மதியம் அல்லது மாலை நேரத்தைத் தெரிவிக்கவும்.");
         }
         if (isRescheduleRequest(s) || isPartialDate(s)) {
             return language.text(
-                    "Sure, I can help reschedule this delivery. Please share both the exact day (today to +3 days, excluding Sunday) and your preferred window: morning, afternoon, or evening.",
+                    "Sure, I can help reschedule this delivery. Please share both the exact day (within the next three days, excluding Sunday) and your preferred window: morning, afternoon, or evening.",
                     "ज़रूर, मैं डिलीवरी रीशेड्यूल करने में मदद कर सकता हूँ। कृपया तारीख (आज से +3 दिन, रविवार छोड़कर) और समय (सुबह, दोपहर या शाम) दोनों बताएं।",
-                    "Bilkul, delivery reschedule karne mein help kar sakta hoon. Please exact day (aaj se +3 din, Sunday chhodkar) aur window (morning, afternoon ya evening) dono batayein.",
-                    "நிச்சயமாக, விநியோகத்தை மாற்ற உதவுகிறேன். தயவுசெய்து தேதி (இன்றிலிருந்து +3 நாட்கள், ஞாயிறு தவிர) மற்றும் காலை, மதியம் அல்லது மாலை இரண்டையும் தெரிவிக்கவும்.");
+                    "Bilkul, delivery reschedule karne mein help kar sakta hoon. Please exact day (agle teen din, Sunday chhodkar) aur window (morning, afternoon ya evening) dono batayein.",
+                    "நிச்சயமாக, விநியோகத்தை மாற்ற உதவுகிறேன். தயவுசெய்து தேதி (அடுத்த மூன்று நாட்கள், ஞாயிறு தவிர) மற்றும் காலை, மதியம் அல்லது மாலை இரண்டையும் தெரிவிக்கவும்.");
         }
         return language.opening(reason);
     }

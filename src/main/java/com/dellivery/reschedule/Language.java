@@ -96,6 +96,35 @@ enum Language {
                 +choice.command(revision);
     }
 
+    String customerRecap(ActionChoice choice, boolean revealAddress) {
+        if(choice.kind()==ActionChoice.Kind.REATTEMPT){
+            var slot=switch(choice.schedule().slot()){
+                case MORNING -> text("morning","सुबह","subah","காலை");
+                case AFTERNOON -> text("afternoon","दोपहर","dopahar","மதியம்");
+                case EVENING -> text("evening","शाम","shaam","மாலை");
+            };
+            var date=choice.schedule().date();
+            return text("Please confirm: "+date+" in the "+slot+".",
+                    "कृपया पुष्टि करें: "+date+", "+slot+"।",
+                    "Confirm kar dijiye: "+date+", "+slot+".",
+                    "உறுதி செய்யுங்கள்: "+date+", "+slot+".");
+        }
+        if(choice.kind()==ActionChoice.Kind.ADDRESS&&revealAddress){
+            var a=choice.address();
+            String address=String.join(", ",a.line1(),a.landmark(),a.city(),a.pincode());
+            return text("Is this the correct address? ","क्या यह पता ठीक है? ","Kya yeh address sahi hai? ","இந்த முகவரி சரியா? ")+address;
+        }
+        return switch(choice.kind()){
+            case ADDRESS -> text("Please review the corrected address.","कृपया नया पता देखें।","Naya address check kar lijiye.","திருத்திய முகவரியைச் சரிபார்க்கவும்.");
+            case PREPAID -> text("Switch this order to prepaid? Payment will still be pending.",
+                    "इस ऑर्डर को प्रीपेड करें? भुगतान अभी बाकी रहेगा।","Prepaid par switch karein? Payment abhi pending rahegi.",
+                    "முன்பண முறைக்கு மாற்றலாமா? பணம் செலுத்துவது இன்னும் நிலுவையில் இருக்கும்.");
+            case RTO -> text("Should we send the parcel back to the sender?","पार्सल भेजने वाले के पास लौटा दें?",
+                    "Parcel sender ko wapas bhej dein?","பார்சலை அனுப்புநருக்குத் திருப்பி அனுப்பலாமா?");
+            default -> throw new IllegalArgumentException("No customer recap for this action");
+        };
+    }
+
     String verified(ActionChoice.Kind kind) {
         return switch(kind) {
             case REATTEMPT -> text("Your confirmed delivery window was recorded.","आपका पुष्टि किया हुआ डिलीवरी समय दर्ज हो गया।","Aapka confirmed delivery time record ho gaya.","உறுதி செய்த விநியோக நேரம் பதிவு செய்யப்பட்டது.");

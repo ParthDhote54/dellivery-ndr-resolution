@@ -52,15 +52,7 @@ final class SchedulingPolicy {
             var preference = PREFERENCE.matcher(text);
             if (preference.matches()) {
                 var day = preference.group(1);
-                LocalDate date = day == null ? (current == null ? null : current.date()) : switch (day) {
-                    case "today" -> today();
-                    case "tomorrow" -> today().plusDays(1);
-                    case "day after tomorrow" -> today().plusDays(2);
-                    case "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday" ->
-                            today().plusDays(Math.floorMod(DayOfWeek.valueOf(day.toUpperCase(Locale.ROOT)).getValue()
-                                    - today().getDayOfWeek().getValue(), 7));
-                    default -> LocalDate.parse(day);
-                };
+                LocalDate date = day == null ? (current == null ? null : current.date()) : date(day);
                 if (date != null) {
                     return new Input(Kind.PREFERENCE, new Choice(date, slot(preference.group(2))), 0);
                 }
@@ -72,13 +64,29 @@ final class SchedulingPolicy {
     }
 
     boolean allowed(Choice choice) {
-        LocalDate today = today();
-        // Same-day has no confirmed courier cutoff in this slice.
-        return choice.date().isAfter(today) && !choice.date().isAfter(today.plusDays(3))
-                && choice.date().getDayOfWeek() != DayOfWeek.SUNDAY;
+        return allowedDate(choice.date());
     }
 
-    private LocalDate today() {
+    boolean allowedDate(LocalDate date) {
+        LocalDate today = today();
+        // Same-day has no confirmed courier cutoff in this slice.
+        return date.isAfter(today) && !date.isAfter(today.plusDays(3)) && date.getDayOfWeek() != DayOfWeek.SUNDAY;
+    }
+
+    LocalDate date(String day) {
+        LocalDate today = today();
+        return switch (day) {
+            case "today" -> today;
+            case "tomorrow" -> today.plusDays(1);
+            case "day after tomorrow" -> today.plusDays(2);
+            case "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday" ->
+                    today.plusDays(Math.floorMod(DayOfWeek.valueOf(day.toUpperCase(Locale.ROOT)).getValue()
+                            - today.getDayOfWeek().getValue(), 7));
+            default -> LocalDate.parse(day);
+        };
+    }
+
+    LocalDate today() {
         return LocalDate.now(clock.withZone(IST));
     }
 

@@ -50,6 +50,10 @@ class DatabaseBaselineHealthIndicator implements HealthIndicator {
                             SELECT 1 FROM public.flyway_schema_history
                             WHERE version = '7' AND success
                         )
+                        AND EXISTS (
+                            SELECT 1 FROM public.flyway_schema_history
+                            WHERE version = '8' AND success
+                        )
                     """, Boolean.class);
             return Boolean.TRUE.equals(present) ? Health.up().build() : Health.down().build();
         } catch (DataAccessException unavailable) {

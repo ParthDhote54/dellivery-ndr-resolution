@@ -54,10 +54,34 @@ class HostedDemoIT {
                 assertThat(request(client,app,"GET","/ops/v1/desk",token,null,null).statusCode()).isEqualTo(403);
                 LocalDate day=LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(1);
                 if(day.getDayOfWeek()==java.time.DayOfWeek.SUNDAY)day=day.plusDays(1);
-                assertThat(turn(client,app,token,day+" morning").body()).contains("RECAP");
+                assertThat(turn(client,app,token,"வணக்கம்").body()).contains("வணக்கம்");
+                assertThat(turn(client,app,token,"COD என்றால் என்ன?").body()).contains("பணம்");
+                assertThat(turn(client,app,token,"அதற்கு என்ன அர்த்தம்").body()).contains("பார்சலைப் பெறும்போது");
+                assertThat(turn(client,app,token,day.toString()).body()).contains("CLARIFY",day.toString());
+                assertThat(turn(client,app,token,"What date is tomorrow?").body()).contains("CONVERSATION");
+                var other=request(client,app,"POST","/ops/v1/cases/"+caseId+"/customer-session",action,null,Map.of());
+                String otherToken=JSON.readTree(other.body()).path("token").asString();
+                assertThat(turn(client,app,otherToken,"morning").body()).doesNotContain("RECAP");
+                assertThat(turn(client,app,otherToken,day.toString()).body()).contains(day.toString());
+                assertThat(turn(client,app,otherToken,"I won't be available tomorrow.").body()).doesNotContain("RECAP");
+                assertThat(jdbc.queryForObject("SELECT proposed_day FROM participant_session WHERE token_hash=?",
+                        LocalDate.class,EvidenceDigest.sha256(otherToken))).isNull();
+                assertThat(request(client,app,"POST","/customer/revoke",null,otherToken,Map.of()).statusCode()).isEqualTo(204);
+                assertThat(request(client,app,"GET","/customer/case",null,token,null).body()).contains(day.toString());
+                assertThat(turn(client,app,token,"language hinglish").body()).contains(day.toString());
+                assertThat(turn(client,app,token,"subah").body()).contains("RECAP",day.toString());
+                assertThat(turn(client,app,token,"language ta").body()).contains("RECAP");
                 assertThat(turn(client,app,token,"evening").body()).contains("RECAP");
                 assertThat(turn(client,app,token,"yes").body()).contains("CLARIFY");
+                assertThat(turn(client,app,token,"Okay, confirm it.").body()).contains("RECAP","பொத்தானை");
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_effect WHERE tenant_id=?",Integer.class,tenant)).isZero();
+                var recap=JSON.readTree(request(client,app,"GET","/customer/case",null,token,null).body());
+                assertThat(recap.path("opening").asString()).contains(day.toString(),"மாலை").doesNotContain("confirm 2");
+                assertThat(recap.path("confirmation").asString()).isEqualTo("confirm 2 "+day+" evening");
+                assertThat(jdbc.queryForObject("""
+                        SELECT count(*) FROM participant_session WHERE tenant_id=? AND token_hash=?
+                        AND expires_at BETWEEN clock_timestamp() + interval '29 minutes' AND clock_timestamp() + interval '30 minutes'
+                        """,Integer.class,tenant,EvidenceDigest.sha256(token))).isEqualTo(1);
                 var confirmation=turn(client,app,token,"confirm 2 "+day+" evening");
                 assertThat(confirmation.body()).contains("VERIFIED");
                 assertThat(jdbc.queryForObject("""
@@ -67,7 +91,8 @@ class HostedDemoIT {
                         """,Integer.class,tenant,day)).isEqualTo(1);
                 assertThat(turn(client,app,token,"confirm 2 "+day+" evening").body()).contains("VERIFIED");
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_effect WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(1);
-                assertThat(turn(client,app,token,"STOP").statusCode()).isEqualTo(204);
+                assertThat(turn(client,app,token,"Thanks, that's all.").body()).contains("CONVERSATION");
+                assertThat(turn(client,app,token,"STOP, thanks").statusCode()).isEqualTo(204);
                 assertThat(turn(client,app,token,"yes").statusCode()).isEqualTo(204);
                 assertThat(request(client,app,"POST","/ops/v1/cases/"+caseId+"/sync-opt-out",action,null,Map.of()).body()).contains("VERIFIED");
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_effect WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(2);

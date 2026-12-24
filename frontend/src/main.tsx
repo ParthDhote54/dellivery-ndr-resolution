@@ -812,6 +812,10 @@ const CHAT_COPY: Record<'EN' | 'HI' | 'HINGLISH' | 'TA', {
 
 type ChatMessage = { id: string; text: string; actor: 'customer' | 'desk'; failed?: boolean; commandId?: string; rawText?: string };
 
+function invalidCustomerSession(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 403 || error.status === 404);
+}
+
 function statusFallbackMessage(status: string, lang: string): string {
   const s = status.toUpperCase();
   if (s === 'HUMAN_OWNER') {
@@ -831,7 +835,7 @@ function statusFallbackMessage(status: string, lang: string): string {
 
 function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo: boolean; onExit: () => void }) {
   const [chat, setChat] = useState<Customer | null>(null);
-  const [sessionState, setSessionState] = useState<'verifying' | 'active' | 'expired'>('verifying');
+  const [sessionState, setSessionState] = useState<'verifying' | 'active' | 'unavailable' | 'expired'>('verifying');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -839,6 +843,9 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
   const [langSwitching, setLangSwitching] = useState(false);
   const chatBody = useRef<HTMLDivElement>(null);
   const latestHumanMessage = useRef<number | null>(null);
+  const inFlight = useRef(false);
+  const invalid = useRef(false);
+  const requestVersion = useRef(0);
 
   const activeLang: 'EN' | 'HI' | 'HINGLISH' | 'TA' =
     chat?.language === 'HI' || chat?.language === 'HINGLISH' || chat?.language === 'TA' ? chat.language : 'EN';
@@ -846,35 +853,40 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
 
   useEffect(() => {
     let active = true;
+    let initialized = false;
+    invalid.current = false;
     let timer: ReturnType<typeof setInterval> | undefined;
     const stopPolling = () => { if (timer) { clearInterval(timer); timer = undefined; } };
 
-    const refresh = async (initial: boolean) => {
+    const refresh = async () => {
+      if (invalid.current || inFlight.current) return;
+      const version = ++requestVersion.current;
       try {
         const data = await call<Customer>('/customer/case', token, undefined, 'customer');
-        if (!active) return;
+        if (!active || invalid.current || version !== requestVersion.current) return;
         setChat(data);
         setSessionState('active');
-        setError('');
-        if (data.opening && (initial || (data.messageSequence !== null && data.messageSequence !== latestHumanMessage.current))) {
+        if (data.opening && (!initialized || (data.messageSequence !== null && data.messageSequence !== latestHumanMessage.current))) {
           const text = data.opening;
-          setMessages(old => (initial ? [{ id: crypto.randomUUID(), text, actor: 'desk' }] : [...old, { id: crypto.randomUUID(), text, actor: 'desk' }]));
+          setMessages(old => [...old, { id: crypto.randomUUID(), text, actor: 'desk' }]);
           latestHumanMessage.current = data.messageSequence;
         }
+        initialized = true;
       } catch (e) {
-        if (!active) return;
-        if (e instanceof ApiError && e.status === 403) {
+        if (!active || version !== requestVersion.current) return;
+        if (invalidCustomerSession(e)) {
+          invalid.current = true;
           stopPolling();
           setChat(null);
           setSessionState('expired');
           setError('');
           return;
         }
-        setError((e as Error).message);
+        setSessionState('unavailable');
       }
     };
-    void refresh(true);
-    timer = setInterval(() => { void refresh(false); }, 10000);
+    void refresh();
+    timer = setInterval(() => { void refresh(); }, 10000);
     return () => { active = false; stopPolling(); };
   }, [token]);
 
@@ -882,10 +894,20 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
     chatBody.current?.scrollTo({ top: chatBody.current.scrollHeight, behavior: 'smooth' });
   }, [messages, busy]);
 
-  async function send(text: string, existingCommandId?: string, retryMsgId?: string) {
-    if (!text.trim() || sessionState !== 'active') return;
+  function markExpired() {
+    invalid.current = true;
+    requestVersion.current++;
+    setChat(null);
+    setSessionState('expired');
+    setError('');
+  }
+
+  async function send(text: string, existingCommandId?: string, retryMsgId?: string, displayText?: string) {
+    if (!text.trim() || sessionState !== 'active' || chat?.reply === null || inFlight.current || invalid.current) return;
+    inFlight.current = true;
+    requestVersion.current++;
     const commandId = existingCommandId ?? crypto.randomUUID();
-    const displayed = text.startsWith('address ') ? 'Protected address supplied' : text;
+    const displayed = displayText ?? (text.startsWith('address ') ? 'Protected address supplied' : text);
     setBusy(true);
     setError('');
     if (!retryMsgId) setInput('');
@@ -895,31 +917,40 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
         ? old.map(m => (m.id === retryMsgId ? { ...m, failed: false } : m))
         : [...old, { id: msgId, text: displayed, actor: 'customer', commandId, rawText: text }]
     );
+    let accepted = false;
     try {
       const reply = await call<Reply | null>('/customer/turns', token, { commandId, text }, 'customer');
+      accepted = true;
+      setMessages(old => old.map(m => m.id === msgId ? { ...m, rawText: undefined } : m));
       if (reply === null) {
-        setMessages(old => [...old, { id: crypto.randomUUID(), text: copy.quiet, actor: 'desk' }]);
+        // Suppression is a system state. A quiet response must not look like a sent message.
+        setChat(old => old ? { ...old, reply: null, opening: null, confirmation: null } : old);
       } else {
         const replyText = reply.message?.trim() || statusFallbackMessage(reply.status, activeLang);
         setMessages(old => [...old, { id: crypto.randomUUID(), text: replyText, actor: 'desk' }]);
       }
       setChat(await call<Customer>('/customer/case', token, undefined, 'customer'));
     } catch (e) {
-      if (e instanceof ApiError && e.status === 403) {
-        setChat(null);
-        setSessionState('expired');
-        setError('');
+      if (invalidCustomerSession(e)) {
+        markExpired();
+        return;
+      }
+      if (accepted) {
+        setSessionState('unavailable');
         return;
       }
       setMessages(old => old.map(m => (m.id === msgId ? { ...m, failed: true } : m)));
       setError((e as Error).message);
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
 
   async function switchLanguage(code: string) {
-    if (sessionState !== 'active' || busy || activeLang === code.toUpperCase()) return;
+    if (sessionState !== 'active' || chat?.reply === null || inFlight.current || invalid.current || activeLang === code.toUpperCase()) return;
+    inFlight.current = true;
+    requestVersion.current++;
     setLangSwitching(true);
     setBusy(true);
     setError('');
@@ -928,7 +959,7 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
       const reply = await call<Reply | null>('/customer/turns', token, { commandId: crypto.randomUUID(), text: 'language ' + code }, 'customer');
       const updated = await call<Customer>('/customer/case', token, undefined, 'customer');
       setChat(updated);
-      if (reply?.message) {
+      if (updated.reply && reply?.message) {
         setMessages(old => {
           const last = old[old.length - 1];
           if (last && last.actor === 'desk' && old.length === 1) {
@@ -938,30 +969,35 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
         });
       }
     } catch (e) {
-      if (e instanceof ApiError && e.status === 403) {
-        setChat(null);
-        setSessionState('expired');
+      if (invalidCustomerSession(e)) {
+        markExpired();
         return;
       }
       setError((e as Error).message);
     } finally {
+      inFlight.current = false;
       setLangSwitching(false);
       setBusy(false);
     }
   }
 
   async function close() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    requestVersion.current++;
     setBusy(true);
     try {
       await call('/customer/revoke', token, {}, 'customer');
       onExit();
     } catch (e) {
-      if (e instanceof ApiError && e.status === 403) {
+      if (invalidCustomerSession(e)) {
         onExit();
         return;
       }
       setError((e as Error).message);
       setBusy(false);
+    } finally {
+      inFlight.current = false;
     }
   }
 
@@ -1001,8 +1037,8 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
           <div className="chat-head-info">
             <b>{copy.support}</b>
             <small>
-              <span className="online-dot" aria-hidden="true" />
-              {hostedDemo ? 'Hosted synthetic participant' : 'Local synthetic participant'}
+              {sessionState === 'active' && !isSuppressed && <span className="online-dot" aria-hidden="true" />}
+              {hostedDemo ? 'Delivery assistant · Synthetic demo' : 'Delivery assistant · Local demo'}
             </small>
           </div>
           <span className="chat-lang-pill">
@@ -1014,13 +1050,12 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
           <span>
             {sessionState === 'verifying'
               ? copy.verifying
+              : sessionState === 'unavailable'
+                ? 'Connection interrupted · Rechecking'
               : isSuppressed
                 ? 'Opted out · Messages paused'
-                : chat?.reply
-                  ? formatLabel(chat.reply.status)
-                  : 'Connected · Ready'}
+                : 'Connected'}
           </span>
-          {chat?.reply && <span>Rev {chat.reply.revision}</span>}
         </div>
 
         <div className="chat-body" ref={chatBody} aria-live="polite">
@@ -1059,10 +1094,10 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
           )}
         </div>
 
-        {chat?.confirmation && (
+        {sessionState === 'active' && chat?.confirmation && (
           <div className="chat-confirm-bar">
             <span>{copy.confirmPrompt}</span>
-            <button className="confirm-chat" disabled={busy} onClick={() => void send(chat.confirmation ?? '')}>
+            <button className="confirm-chat" disabled={busy} onClick={() => void send(chat.confirmation ?? '', undefined, undefined, copy.confirmBtn)}>
               {copy.confirmBtn}
             </button>
           </div>
@@ -1084,7 +1119,7 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
               key={code}
               className={activeLang === code.toUpperCase() ? 'active' : ''}
               onClick={() => void switchLanguage(code)}
-              disabled={busy || sessionState !== 'active'}
+              disabled={busy || sessionState !== 'active' || isSuppressed}
             >
               {lbl}
             </button>
@@ -1096,6 +1131,7 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
             className="input"
             aria-label="Message"
             value={input}
+            maxLength={500}
             onChange={e => setInput(e.target.value)}
             placeholder={isSuppressed ? copy.quiet : copy.placeholder}
             disabled={busy || sessionState !== 'active' || isSuppressed}

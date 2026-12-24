@@ -50,7 +50,7 @@ class DelliveryFoundationIT {
                     .isBetween(170000, 179999);
             assertThat(jdbc.queryForObject("SHOW TIME ZONE", String.class)).isEqualTo("UTC");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM public.flyway_schema_history", Long.class))
-                    .isEqualTo(7L);
+                    .isEqualTo(8L);
             var installedAt = jdbc.queryForObject(MIGRATION_TIME, Timestamp.class);
             assertThat(installedAt).isNotNull();
 
@@ -80,7 +80,7 @@ class DelliveryFoundationIT {
             try {
                 assertHealth(client, app, READINESS_PATH, 200, "UP");
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM public.flyway_schema_history", Long.class))
-                    .isEqualTo(7L);
+                    .isEqualTo(8L);
                 assertThat(jdbc.queryForObject(MIGRATION_TIME, Timestamp.class)).isEqualTo(installedAt);
                 OffsetDateTime createdAt = jdbc.queryForObject(
                         "SELECT created_at FROM public.tenant WHERE id = ?",

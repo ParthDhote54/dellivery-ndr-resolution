@@ -101,7 +101,7 @@ class HostedDemoController {
             @RequestBody ControlledController.Turn turn){
         if(!ControlledController.valid(turn))return ResponseEntity.badRequest().build();
         UUID id=runtime.sessions().resolve(token,"CUSTOMER");
-        return reply(runtime.workflow().turn(id,turn.commandId(),turn.text(),true,EvidenceDigest.sha256(token)));
+        return reply(runtime.workflow().customerTurn(id,turn.commandId(),turn.text(),EvidenceDigest.sha256(token)));
     }
 
     @PostMapping("/customer/revoke") ResponseEntity<Void> revoke(@RequestHeader("X-Dellivery-Customer") String token){

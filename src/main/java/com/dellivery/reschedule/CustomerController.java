@@ -22,7 +22,7 @@ class CustomerController {
                                          @RequestBody ControlledController.Turn turn) {
         if(!ControlledController.valid(turn))return ResponseEntity.badRequest().build();
         UUID id=slice.sessions().resolve(token,"CUSTOMER");
-        Reschedule.Reply result=slice.workflow().turn(id,turn.commandId(),turn.text(),true,EvidenceDigest.sha256(token));
+        Reschedule.Reply result=slice.workflow().customerTurn(id,turn.commandId(),turn.text(),EvidenceDigest.sha256(token));
         return result==null?ResponseEntity.noContent().build():ResponseEntity.ok(result);
     }
     @PostMapping("/revoke")

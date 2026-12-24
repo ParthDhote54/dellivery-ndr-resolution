@@ -183,6 +183,38 @@ final class CaseStore {
                 """,Boolean.class,scope,tenant,row.id()));
     }
 
+    LocalDate proposedDay(Case row,String scope) {
+        return jdbc.query("""
+                SELECT proposed_day FROM participant_session
+                WHERE tenant_id=? AND case_id=? AND token_hash=? AND purpose='CUSTOMER'
+                  AND NOT revoked AND expires_at>clock_timestamp() AND proposed_day_revision=? AND proposed_day IS NOT NULL
+                """,(r,n)->r.getObject(1,LocalDate.class),tenant,row.id(),scope,row.revision())
+                .stream().findFirst().orElse(null);
+    }
+
+    void proposedDay(Case row,String scope,LocalDate date,int revision) {
+        if(jdbc.update("""
+                UPDATE participant_session SET proposed_day=?,proposed_day_revision=?
+                WHERE tenant_id=? AND case_id=? AND token_hash=? AND purpose='CUSTOMER'
+                  AND NOT revoked AND expires_at>clock_timestamp()
+                """,date,date==null?null:revision,tenant,row.id(),scope)!=1)throw new Reschedule.Missing();
+    }
+
+    CustomerConversation.Topic lastFact(Case row,String scope) {
+        return jdbc.query("""
+                SELECT last_fact FROM participant_session WHERE tenant_id=? AND case_id=? AND token_hash=?
+                  AND purpose='CUSTOMER' AND NOT revoked AND expires_at>clock_timestamp() AND last_fact IS NOT NULL
+                """,(r,n)->CustomerConversation.Topic.valueOf(r.getString(1)),tenant,row.id(),scope)
+                .stream().findFirst().orElse(null);
+    }
+
+    void rememberFact(Case row,String scope,CustomerConversation.Topic topic) {
+        if(jdbc.update("""
+                UPDATE participant_session SET last_fact=? WHERE tenant_id=? AND case_id=? AND token_hash=?
+                  AND purpose='CUSTOMER' AND NOT revoked AND expires_at>clock_timestamp()
+                """,topic.name(),tenant,row.id(),scope)!=1)throw new Reschedule.Missing();
+    }
+
     void replyReceived(Case row) {
         jdbc.update("UPDATE ndr_case SET replied_at=coalesce(replied_at,clock_timestamp()), due_at=NULL WHERE tenant_id=? AND id=?",tenant,row.id());
     }
