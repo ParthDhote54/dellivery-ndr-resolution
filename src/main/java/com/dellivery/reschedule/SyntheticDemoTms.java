@@ -52,20 +52,20 @@ final class SyntheticDemoTms implements TmsPort {
         });
     }
 
-    /** Append-only evaluation batch (never touches existing SYN-1..SYN-7 evidence). */
+    /** Append-only evaluation batch (SYN-101..SYN-112; matches ^SYN-[0-9]{1,20}$ check; never touches SYN-1..SYN-7). */
     private void seedEvalFixtures() {
-        seedIfAbsent("SYN-E01","CUSTOMER_NOT_REACHABLE","EN","STANDARD");
-        seedIfAbsent("SYN-E02","FUTURE_DELIVERY_REQUESTED","EN","STANDARD");
-        seedIfAbsent("SYN-E03","CUSTOMER_NOT_REACHABLE","HINGLISH","STANDARD");
-        seedIfAbsent("SYN-E04","ADDRESS_ISSUE","HI","STANDARD");
-        seedIfAbsent("SYN-E05","COD_NOT_READY","EN","STANDARD");
-        seedIfAbsent("SYN-E06","COD_NOT_READY","HINGLISH","STANDARD");
-        seedIfAbsent("SYN-E07","CUSTOMER_REFUSED","EN","STANDARD");
-        seedIfAbsent("SYN-E08","CUSTOMER_NOT_REACHABLE","TA","STANDARD");
-        seedIfAbsent("SYN-E09","CUSTOMER_NOT_REACHABLE","EN","STANDARD");
-        seedIfAbsent("SYN-E10","CUSTOMER_NOT_REACHABLE","EN","RESTRICTED");
-        seedIfAbsent("SYN-E11","CUSTOMER_NOT_REACHABLE","EN","STANDARD");
-        seedIfAbsent("SYN-E12","ADDRESS_ISSUE","TA","STANDARD");
+        seedIfAbsent("SYN-101","CUSTOMER_NOT_REACHABLE","EN","STANDARD");
+        seedIfAbsent("SYN-102","FUTURE_DELIVERY_REQUESTED","EN","STANDARD");
+        seedIfAbsent("SYN-103","CUSTOMER_NOT_REACHABLE","HINGLISH","STANDARD");
+        seedIfAbsent("SYN-104","ADDRESS_ISSUE","HI","STANDARD");
+        seedIfAbsent("SYN-105","COD_NOT_READY","EN","STANDARD");
+        seedIfAbsent("SYN-106","COD_NOT_READY","HINGLISH","STANDARD");
+        seedIfAbsent("SYN-107","CUSTOMER_REFUSED","EN","STANDARD");
+        seedIfAbsent("SYN-108","CUSTOMER_NOT_REACHABLE","TA","STANDARD");
+        seedIfAbsent("SYN-109","CUSTOMER_NOT_REACHABLE","EN","STANDARD");
+        seedIfAbsent("SYN-110","CUSTOMER_NOT_REACHABLE","EN","RESTRICTED");
+        seedIfAbsent("SYN-111","CUSTOMER_NOT_REACHABLE","EN","STANDARD");
+        seedIfAbsent("SYN-112","ADDRESS_ISSUE","TA","STANDARD");
     }
 
     private void seedIfAbsent(String awb,String reason,String language,String brand){
