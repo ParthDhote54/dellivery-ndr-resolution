@@ -124,8 +124,8 @@ final class NaturalConversation {
         // Generalizable preference-correction handling: when a customer rejects a prior slot/day and provides
         // a replacement clause (e.g. "morning does not work, change it to tomorrow evening", "not morning, evening",
         // "instead of morning, make it evening"), isolate the replacement directive so Layer C creates a new RECAP.
-        String replacement = extractReplacementClause(s);
-        if (replacement != null) s = replacement;
+        String replacement = extractReplacementClause(Language.normalize(raw));
+        if (replacement != null) s = phrase(replacement);
         // Kal without a future-oriented expression can refer to yesterday or tomorrow.
         if(s.matches("(?:kal|कल) (?:subah|dopahar|shaam|sham|सुबह|दोपहर|शाम)"))return null;
         if(s.isBlank()||s.length()>144||has(s,UNCERTAINTY)
@@ -154,10 +154,11 @@ final class NaturalConversation {
 
     private static String extractReplacementClause(String s) {
         if (s == null || s.isBlank()) return null;
-        // Match replacement directives after comma/semicolon or contrast markers across EN/HI/Hinglish/TA.
-        var m = Pattern.compile("(?iu)(?:,|;|\\b(?:but|rather|instead|actually|lekin|par|balki|nahi)\\b)\\s*(?:please\\s+)?(?:(?:make|change|switch|move|update|set|deliver|reschedule|shift)\\s+(?:it\\s+|this\\s+|delivery\\s+|my\\s+order\\s+)?(?:to|for|on|in)?\\s*|kar\\s+do\\s*|bhej\\s+dena\\s*|कर\\s+दो\\s*|மாற்றி\\s*)?(.+)$").matcher(s);
+        // Strip leading discourse filler ("actually", "well", "sorry") so replacement split hits the comma/contrast marker.
+        String cleaned = s.strip().replaceFirst("(?iu)^(?:actually|well|sorry|wait|hmm|oh)\\s+", "");
+        var m = Pattern.compile("(?iu)(?:,|;|\\b(?:but|rather|instead|lekin|par|balki|nahi)\\b)\\s*(?:please\\s+)?(?:(?:make|change|switch|move|update|set|deliver|reschedule|shift)\\s+(?:it\\s+|this\\s+|delivery\\s+|my\\s+order\\s+)?(?:to|for|on|in)?\\s*|kar\\s+do\\s*|bhej\\s+dena\\s*|कर\\s+दो\\s*|மாற்றி\\s*)?(.+)$").matcher(cleaned);
         if (m.find() && m.start() > 0) {
-            String left = s.substring(0, m.start()).strip();
+            String left = cleaned.substring(0, m.start()).strip();
             String right = m.group(1).strip();
             boolean leftHasRejectionOrPref = has(left, NEGATION + "|won't|wont|can't|cant|cannot|doesn't|doesnt|don't|dont|not work|no|nahi|nahin|morning|afternoon|evening|subah|dopahar|shaam|सुबह|दोपहर|शाम|காலை|மதியம்|மாலை");
             boolean rightHasSlot = has(right, "morning|afternoon|evening|subah|dopahar|shaam|sham|सुबह|दोपहर|शाम|காலை|மதியம்|மாலை");

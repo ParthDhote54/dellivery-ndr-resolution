@@ -29,6 +29,23 @@ class NaturalConversationTest {
         assertThat(reader.valid(reader.parse("today morning",null).choice(),"CUSTOMER_NOT_REACHABLE")).isFalse();
     }
 
+    @Test void naturalReplacementCorrectionsProduceUpdatedSchedulePreference() {
+        var policy = new SchedulingPolicy(Clock.fixed(Instant.parse("2026-12-25T10:00:00Z"), ZoneOffset.UTC));
+        var morning = new SchedulingPolicy.Choice(java.time.LocalDate.of(2026, 12, 26), SchedulingPolicy.Slot.MORNING);
+        for (String text : new String[]{
+                "Actually morning does not work, change it to tomorrow evening.",
+                "Not morning, make it tomorrow evening",
+                "Morning won't work, instead tomorrow evening",
+                "subah nahi, kal shaam ko bhej dena"
+        }) {
+            var res = NaturalConversation.schedule(text, policy, morning);
+            assertThat(res).as("Expected RECAP preference for: %s", text).isNotNull();
+            assertThat(res.kind()).isEqualTo(SchedulingPolicy.Kind.PREFERENCE);
+            assertThat(res.choice().slot()).isEqualTo(SchedulingPolicy.Slot.EVENING);
+            assertThat(res.choice().date()).isEqualTo(java.time.LocalDate.of(2026, 12, 26));
+        }
+    }
+
     @Test void directWithdrawalAndUnrelatedComplaintsStayDistinct() {
         assertThat(Language.withdrawal("STOP, baat band karo")).isTrue();
         assertThat(Language.withdrawal("STOP ab band karo")).isTrue();
