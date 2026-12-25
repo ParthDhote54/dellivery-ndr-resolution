@@ -19,6 +19,7 @@ interface ConversationalLlm {
             boolean canOfferReattempt,
             LocalDate proposedDay,
             LocalDate todayIst,
+            List<String> validDates,
             List<Message> recentHistory,
             String redactedUserText
     ) {}

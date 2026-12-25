@@ -64,7 +64,9 @@ class HybridLlmSafetyTest {
             assertThat(llm.active()).isFalse();
             var res = llm.respond(new ConversationalLlm.TurnContext(
                     Language.EN, "CUSTOMER_NOT_REACHABLE", "AUTOMATION", null, null,
-                    true, null, LocalDate.of(2026, 12, 25), List.of(), "What is AI?"));
+                    true, null, LocalDate.of(2026, 12, 25),
+                    List.of("2026-12-26 (Saturday)", "2026-12-28 (Monday)"),
+                    List.of(), "What is AI?"));
             assertThat(res.ok()).isFalse();
             assertThat(res.failureReason()).isEqualTo("DISABLED_OR_EMPTY");
             assertThat(llm.totalCalls()).isZero();

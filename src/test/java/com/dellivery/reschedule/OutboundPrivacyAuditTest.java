@@ -31,6 +31,7 @@ class OutboundPrivacyAuditTest {
         String json = GeminiConversationalLlm.buildOutboundPayloadJson(new ConversationalLlm.TurnContext(
                 Language.EN, "CUSTOMER_NOT_REACHABLE", "AUTOMATION",
                 null, null, true, null, LocalDate.of(2026, 12, 25),
+                List.of("2026-12-26 (Saturday)", "2026-12-28 (Monday)"),
                 List.of(
                         new ConversationalLlm.Message("customer", "Hi"),
                         new ConversationalLlm.Message("customer", "Call " + sentinelPhone + " about " + sentinelAwb),
