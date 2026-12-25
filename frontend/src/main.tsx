@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { FormEvent } from 'react';
-import { ApiError, call, detectServerMode, exchangeDemoSession, revokeHostedSession } from './api';
+import { ApiError, call, detectServerMode, exchangeDemoSession, isLlmActive, revokeHostedSession } from './api';
 import type { CaseView, Desk, Scan, Customer, Reply } from './api';
 import { BrandMark, formatLabel, MetricCard, SkeletonRows, StatusBadge } from './components';
 import {
@@ -1140,7 +1140,11 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
             <IconSend size={14} /> {copy.send}
           </button>
         </form>
-        <div className="chat-engine-note">{copy.note}</div>
+        <div className="chat-engine-note">
+          {isLlmActive()
+            ? 'Hybrid AI assistant · Gemini Layer A (redacted synthetic demo) · Deterministic authority'
+            : copy.note}
+        </div>
       </div>
     </section>
   );

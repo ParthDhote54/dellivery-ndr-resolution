@@ -22,12 +22,15 @@ export type Desk = { rows: Row[]; metrics: Metrics; scanState: string; scanUpdat
 export type Scan = { id: string; state: string; nextPage: number; seen: number };
 export type Customer = { reply: Reply | null; language: string; opening: string | null; confirmation: string | null; messageSequence:number|null };
 let hostedDemo = false;
+let llmActive = false;
+export function isLlmActive(): boolean { return llmActive; }
 export async function detectServerMode(): Promise<boolean> {
   try {
     const response = await fetch('/ui/mode', {cache: 'no-store'});
     const result: unknown = response.ok ? await response.json() : null;
     hostedDemo = typeof result==='object' && result!==null && 'mode' in result && result.mode==='HOSTED_SYNTHETIC';
-  } catch { hostedDemo = false; }
+    llmActive = typeof result==='object' && result!==null && 'llmActive' in result && result.llmActive===true;
+  } catch { hostedDemo = false; llmActive = false; }
   return hostedDemo;
 }
 export async function exchangeDemoSession(accessCode: string): Promise<string> {

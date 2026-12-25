@@ -15,6 +15,14 @@ dellivery:
     demo-tenant: ${DELLIVERY_HOSTED_DEMO_TENANT:}
     demo-address-key: ${DELLIVERY_HOSTED_DEMO_ADDRESS_KEY:}
     demo-access-code: ${DELLIVERY_HOSTED_DEMO_ACCESS_CODE:}
+    llm:
+      enabled: ${DELLIVERY_HOSTED_LLM_ENABLED:false}
+      api-key: ${DELLIVERY_HOSTED_LLM_KEY:}
+      model: ${DELLIVERY_HOSTED_LLM_MODEL:gemini-3.1-flash-lite}
+      fallback-model: ${DELLIVERY_HOSTED_LLM_FALLBACK_MODEL:gemini-3.5-flash-lite}
+      max-calls-per-day: ${DELLIVERY_HOSTED_LLM_MAX_CALLS_PER_DAY:400}
+      min-interval-ms: ${DELLIVERY_HOSTED_LLM_MIN_INTERVAL_MS:1200}
+      timeout-seconds: ${DELLIVERY_HOSTED_LLM_TIMEOUT_SECONDS:10}
     database:
       host: ${DELLIVERY_HOSTED_DB_HOST:}
       port: ${DELLIVERY_HOSTED_DB_PORT:5432}

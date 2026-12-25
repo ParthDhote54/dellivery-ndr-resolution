@@ -24,7 +24,13 @@ class HostedDemoController {
         this.accessCode=accessCode==null?"":accessCode.trim();
     }
 
-    @GetMapping("/ui/mode") Map<String,String> mode(){return Map.of("mode","HOSTED_SYNTHETIC");}
+    @GetMapping("/ui/mode") Map<String,Object> mode(){
+        return Map.of(
+                "mode","HOSTED_SYNTHETIC",
+                "llmActive",runtime.hybrid().llmActive(),
+                "llmProvider",runtime.hybrid().providerName(),
+                "llmModel",runtime.hybrid().modelName());
+    }
 
     @PostMapping("/ui/demo-session")
     ResponseEntity<DemoSession> demoSession(@RequestBody(required=false) DemoLogin login){
@@ -101,10 +107,11 @@ class HostedDemoController {
             @RequestBody ControlledController.Turn turn){
         if(!ControlledController.valid(turn))return ResponseEntity.badRequest().build();
         UUID id=runtime.sessions().resolve(token,"CUSTOMER");
-        return reply(runtime.workflow().customerTurn(id,turn.commandId(),turn.text(),EvidenceDigest.sha256(token)));
+        return reply(runtime.hybrid().handleCustomerTurn(id,turn.commandId(),turn.text(),EvidenceDigest.sha256(token)));
     }
 
     @PostMapping("/customer/revoke") ResponseEntity<Void> revoke(@RequestHeader("X-Dellivery-Customer") String token){
+        runtime.hybrid().clearSession(EvidenceDigest.sha256(token));
         runtime.sessions().revoke(token,"CUSTOMER");return ResponseEntity.noContent().build();
     }
 

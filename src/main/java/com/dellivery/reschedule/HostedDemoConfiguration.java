@@ -26,13 +26,20 @@ import org.springframework.transaction.support.TransactionTemplate;
 class HostedDemoConfiguration {
     record Runtime(UUID tenant,Intake intake,CaseStore cases,Reschedule workflow,Desk desk,
                    ParticipantSessions sessions,OptOutSync optOut,TransactionTemplate tx,TransactionTemplate readTx,
-                   HostedDemoGrants grants) {}
+                   HostedDemoGrants grants,HybridConversationService hybrid) {}
 
     @Bean Runtime hostedDemoRuntime(JdbcTemplate jdbc,PlatformTransactionManager manager,
             @Value("${dellivery.hosted.demo-tenant}") UUID tenant,
             @Value("${dellivery.hosted.demo-address-key:}") String addressKey,
             @Value("${dellivery.hosted.ops-enabled:false}") boolean otherOps,
-            @Value("${dellivery.controlled.enabled:false}") boolean controlled) {
+            @Value("${dellivery.controlled.enabled:false}") boolean controlled,
+            @Value("${dellivery.hosted.llm.enabled:false}") boolean llmEnabled,
+            @Value("${dellivery.hosted.llm.api-key:}") String llmKey,
+            @Value("${dellivery.hosted.llm.model:gemini-3.1-flash-lite}") String llmModel,
+            @Value("${dellivery.hosted.llm.fallback-model:gemini-3.5-flash-lite}") String llmFallbackModel,
+            @Value("${dellivery.hosted.llm.max-calls-per-day:400}") int llmMaxCalls,
+            @Value("${dellivery.hosted.llm.min-interval-ms:1200}") long llmMinIntervalMs,
+            @Value("${dellivery.hosted.llm.timeout-seconds:10}") int llmTimeoutSeconds) {
         if(otherOps||controlled)throw new IllegalArgumentException("Choose only one authorized workflow profile");
         var protectedData=new ProtectedData(addressKey);
         if(!protectedData.available())throw new IllegalArgumentException("Protected demo storage requires an address key");
@@ -44,8 +51,14 @@ class HostedDemoConfiguration {
         var budget=new PostgresBudget(jdbc,tx,tenant,EvidenceDigest.sha256("hosted-synthetic-demo:"+tenant));
         var cases=new CaseStore(jdbc,tenant,protectedData);
         var workflow=new Reschedule(tx,cases,new SchedulingPolicy(clock),demo,budget);
+        ConversationalLlm llm=(llmEnabled&&llmKey!=null&&!llmKey.isBlank())
+                ?new GeminiConversationalLlm(new GeminiConversationalLlm.Settings(
+                        true,llmKey,llmModel,llmFallbackModel,llmMaxCalls,llmMinIntervalMs,llmTimeoutSeconds),clock)
+                :ConversationalLlm.DISABLED;
+        var hybrid=new HybridConversationService(workflow,cases,llm,clock);
         return new Runtime(tenant,new Intake(jdbc,tx,demo,budget,tenant,protectedData),cases,workflow,new Desk(jdbc,tenant),
-                new ParticipantSessions(jdbc,tenant),new OptOutSync(jdbc,tx,tenant,cases,budget,demo),tx,readTx,new HostedDemoGrants(jdbc,tenant));
+                new ParticipantSessions(jdbc,tenant),new OptOutSync(jdbc,tx,tenant,cases,budget,demo),tx,readTx,
+                new HostedDemoGrants(jdbc,tenant),hybrid);
     }
 
     @Bean @Order(0)
