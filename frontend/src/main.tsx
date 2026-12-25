@@ -841,14 +841,16 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [langSwitching, setLangSwitching] = useState(false);
+  const [uiLangOverride, setUiLangOverride] = useState<'EN' | 'HI' | 'HINGLISH' | 'TA' | null>(null);
   const chatBody = useRef<HTMLDivElement>(null);
   const latestHumanMessage = useRef<number | null>(null);
   const inFlight = useRef(false);
   const invalid = useRef(false);
   const requestVersion = useRef(0);
 
-  const activeLang: 'EN' | 'HI' | 'HINGLISH' | 'TA' =
+  const serverLang: 'EN' | 'HI' | 'HINGLISH' | 'TA' =
     chat?.language === 'HI' || chat?.language === 'HINGLISH' || chat?.language === 'TA' ? chat.language : 'EN';
+  const activeLang: 'EN' | 'HI' | 'HINGLISH' | 'TA' = uiLangOverride ?? serverLang;
   const copy = CHAT_COPY[activeLang] ?? CHAT_COPY.EN;
 
   useEffect(() => {
@@ -956,6 +958,10 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
     setError('');
     try {
       // Never inject raw "language ..." internal command into the customer transcript.
+      const normalized = code.toUpperCase();
+      if (normalized === 'EN' || normalized === 'HI' || normalized === 'HINGLISH' || normalized === 'TA') {
+        setUiLangOverride(normalized);
+      }
       const reply = await call<Reply | null>('/customer/turns', token, { commandId: crypto.randomUUID(), text: 'language ' + code }, 'customer');
       const updated = await call<Customer>('/customer/case', token, undefined, 'customer');
       setChat(updated);

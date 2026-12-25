@@ -27,6 +27,9 @@ final class GeminiConversationalLlm implements ConversationalLlm, AutoCloseable 
     private static final int CIRCUIT_FAILURE_THRESHOLD = 3;
     private static final long CIRCUIT_OPEN_MS = 60_000L;
     private static final int MAX_OUTPUT_TOKENS = 220;
+    private static final long OVERALL_DEADLINE_MS = 6_500L;
+    private static final long PRIMARY_TIMEOUT_MS = 3_800L;
+    private static final long FALLBACK_MIN_BUDGET_MS = 1_200L;
 
     record Settings(
             boolean enabled,
@@ -112,18 +115,24 @@ final class GeminiConversationalLlm implements ConversationalLlm, AutoCloseable 
         }
         callsToday.incrementAndGet();
 
-        ReplyResult first = callModel(settings.model(), context);
+        long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.min(OVERALL_DEADLINE_MS, settings.timeoutSeconds() * 1_000L));
+        long primaryBudgetMs = Math.min(PRIMARY_TIMEOUT_MS, remainingMs(deadlineNanos));
+        ReplyResult first = callModel(settings.model(), context, primaryBudgetMs);
         if (first.ok()) {
             recordSuccess();
             return first;
         }
-        // Single retry only on transient capacity/overload using fallback model if configured.
-        boolean transientError = "HTTP_503".equals(first.failureReason()) || "HTTP_429".equals(first.failureReason());
-        if (transientError && settings.fallbackModel() != null && !settings.fallbackModel().isBlank()
+        // Single retry only on transient capacity/overload/timeout within overall deadline budget.
+        boolean transientError = "HTTP_503".equals(first.failureReason())
+                || "HTTP_429".equals(first.failureReason())
+                || "TIMEOUT_OR_TRANSPORT".equals(first.failureReason());
+        long fallbackBudgetMs = remainingMs(deadlineNanos);
+        if (transientError && fallbackBudgetMs >= FALLBACK_MIN_BUDGET_MS
+                && settings.fallbackModel() != null && !settings.fallbackModel().isBlank()
                 && !settings.fallbackModel().equals(settings.model())
                 && callsToday.get() < settings.maxCallsPerDay()) {
             callsToday.incrementAndGet();
-            ReplyResult fallback = callModel(settings.fallbackModel(), context);
+            ReplyResult fallback = callModel(settings.fallbackModel(), context, fallbackBudgetMs);
             if (fallback.ok()) {
                 recordSuccess();
                 return fallback;
@@ -135,32 +144,19 @@ final class GeminiConversationalLlm implements ConversationalLlm, AutoCloseable 
         return first;
     }
 
-    private ReplyResult callModel(String model, TurnContext ctx) {
+    private static long remainingMs(long deadlineNanos) {
+        return Math.max(0L, TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime()));
+    }
+
+    private ReplyResult callModel(String model, TurnContext ctx, long timeoutMs) {
         long start = System.nanoTime();
+        long boundedMs = Math.max(500L, Math.min(timeoutMs, 10_000L));
         totalProviderCalls.incrementAndGet();
         try {
-            var contents = new ArrayList<Map<String, Object>>();
-            if (ctx.recentHistory() != null) {
-                for (var m : ctx.recentHistory()) {
-                    String role = "customer".equals(m.role()) ? "user" : "model";
-                    contents.add(Map.of("role", role, "parts", List.of(Map.of("text", m.text()))));
-                }
-            }
-            contents.add(Map.of("role", "user", "parts", List.of(Map.of("text", ctx.redactedUserText()))));
-
-            var body = Map.of(
-                    "system_instruction", Map.of("parts", List.of(Map.of("text", systemPrompt(ctx)))),
-                    "contents", contents,
-                    "generationConfig", Map.of(
-                            "temperature", 0.35,
-                            "candidateCount", 1,
-                            "maxOutputTokens", MAX_OUTPUT_TOKENS
-                    )
-            );
-            String payload = mapper.writeValueAsString(body);
+            String payload = buildOutboundPayloadJson(ctx);
             var req = HttpRequest.newBuilder(
                             URI.create("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"))
-                    .timeout(Duration.ofSeconds(settings.timeoutSeconds()))
+                    .timeout(Duration.ofMillis(boundedMs))
                     .header("x-goog-api-key", settings.apiKey())
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(payload))
@@ -169,7 +165,7 @@ final class GeminiConversationalLlm implements ConversationalLlm, AutoCloseable 
             var pending = client.sendAsync(req, ignored -> new HttpTms.BoundedBody());
             HttpResponse<byte[]> response;
             try {
-                response = pending.get(settings.timeoutSeconds(), TimeUnit.SECONDS);
+                response = pending.get(boundedMs, TimeUnit.MILLISECONDS);
             } catch (Exception ex) {
                 pending.cancel(true);
                 if (ex instanceof InterruptedException) Thread.currentThread().interrupt();
@@ -210,6 +206,30 @@ final class GeminiConversationalLlm implements ConversationalLlm, AutoCloseable 
 
     private static ReplyResult fail(long start, String model, String reason) {
         return new ReplyResult(false, null, reason, model, 0, 0, (System.nanoTime() - start) / 1_000_000);
+    }
+
+    static String buildOutboundPayloadJson(TurnContext ctx) {
+        var contents = new ArrayList<Map<String, Object>>();
+        if (ctx.recentHistory() != null) {
+            for (var m : ctx.recentHistory()) {
+                var safeHistory = PrivacyRedactor.sanitizeForSyntheticDemo(m.text(), false);
+                if (safeHistory.isEmpty()) continue;
+                String role = "customer".equals(m.role()) ? "user" : "model";
+                contents.add(Map.of("role", role, "parts", List.of(Map.of("text", safeHistory.get()))));
+            }
+        }
+        var safeCurrent = PrivacyRedactor.sanitizeForSyntheticDemo(ctx.redactedUserText(), false);
+        contents.add(Map.of("role", "user", "parts", List.of(Map.of("text", safeCurrent.orElse("")))));
+        var body = Map.of(
+                "system_instruction", Map.of("parts", List.of(Map.of("text", systemPrompt(ctx)))),
+                "contents", contents,
+                "generationConfig", Map.of(
+                        "temperature", 0.35,
+                        "candidateCount", 1,
+                        "maxOutputTokens", MAX_OUTPUT_TOKENS
+                )
+        );
+        return JsonMapper.builder().build().writeValueAsString(body);
     }
 
     private static String systemPrompt(TurnContext ctx) {

@@ -16,6 +16,17 @@ final class SessionConversationMemory {
     private static final int MAX_TURNS_PER_SESSION = 12;
     private static final int MAX_SESSIONS = 256;
     private final Map<String, Deque<ConversationalLlm.Message>> sessions = new ConcurrentHashMap<>();
+    private final Map<String, Language> sessionLanguages = new ConcurrentHashMap<>();
+
+    void setPreferredLanguage(String sessionScope, Language language) {
+        if (sessionScope == null || sessionScope.isBlank() || language == null || language == Language.UNKNOWN) return;
+        sessionLanguages.put(sessionScope, language);
+    }
+
+    Language preferredLanguage(String sessionScope) {
+        if (sessionScope == null || sessionScope.isBlank()) return null;
+        return sessionLanguages.get(sessionScope);
+    }
 
     List<ConversationalLlm.Message> history(String sessionScope) {
         if (sessionScope == null) return List.of();
@@ -46,6 +57,9 @@ final class SessionConversationMemory {
     }
 
     void clear(String sessionScope) {
-        if (sessionScope != null) sessions.remove(sessionScope);
+        if (sessionScope != null) {
+            sessions.remove(sessionScope);
+            sessionLanguages.remove(sessionScope);
+        }
     }
 }

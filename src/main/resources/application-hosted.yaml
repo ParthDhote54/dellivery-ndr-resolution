@@ -14,6 +14,7 @@ dellivery:
     demo-enabled: ${DELLIVERY_HOSTED_DEMO_ENABLED:false}
     demo-tenant: ${DELLIVERY_HOSTED_DEMO_TENANT:}
     demo-address-key: ${DELLIVERY_HOSTED_DEMO_ADDRESS_KEY:}
+    demo-eval-fixtures: ${DELLIVERY_HOSTED_DEMO_EVAL_FIXTURES:false}
     demo-access-code: ${DELLIVERY_HOSTED_DEMO_ACCESS_CODE:}
     llm:
       enabled: ${DELLIVERY_HOSTED_LLM_ENABLED:false}

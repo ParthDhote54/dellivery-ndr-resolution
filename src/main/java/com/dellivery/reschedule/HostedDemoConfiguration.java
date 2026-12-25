@@ -31,6 +31,7 @@ class HostedDemoConfiguration {
     @Bean Runtime hostedDemoRuntime(JdbcTemplate jdbc,PlatformTransactionManager manager,
             @Value("${dellivery.hosted.demo-tenant}") UUID tenant,
             @Value("${dellivery.hosted.demo-address-key:}") String addressKey,
+            @Value("${dellivery.hosted.demo-eval-fixtures:false}") boolean evalFixtures,
             @Value("${dellivery.hosted.ops-enabled:false}") boolean otherOps,
             @Value("${dellivery.controlled.enabled:false}") boolean controlled,
             @Value("${dellivery.hosted.llm.enabled:false}") boolean llmEnabled,
@@ -46,7 +47,7 @@ class HostedDemoConfiguration {
         Clock clock=Clock.systemUTC();
         var tx=new TransactionTemplate(manager);
         var readTx=new TransactionTemplate(manager);readTx.setReadOnly(true);readTx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-        var demo=new SyntheticDemoTms(jdbc,tx,readTx,tenant,clock);demo.initialize();
+        var demo=new SyntheticDemoTms(jdbc,tx,readTx,tenant,clock);demo.initialize(evalFixtures);
         // A lost launch reservation remains held. No filesystem replacement or lease permits automatic retirement.
         var budget=new PostgresBudget(jdbc,tx,tenant,EvidenceDigest.sha256("hosted-synthetic-demo:"+tenant));
         var cases=new CaseStore(jdbc,tenant,protectedData);

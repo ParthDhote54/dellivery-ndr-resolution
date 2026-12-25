@@ -26,11 +26,16 @@ final class SyntheticDemoTms implements TmsPort {
     }
 
     void initialize() {
+        initialize(false);
+    }
+
+    void initialize(boolean appendEvalFixtures) {
         tx.executeWithoutResult(status->{
             int created=jdbc.update("INSERT INTO tenant(id) VALUES(?) ON CONFLICT DO NOTHING",tenant);
             if(created==0) {
                 if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM demo_tenant WHERE tenant_id=?)",Boolean.class,tenant)))
                     throw new IllegalStateException("Demo tenant must be dedicated to synthetic data");
+                if(appendEvalFixtures)seedEvalFixtures();
                 return;
             }
             jdbc.update("INSERT INTO demo_tenant VALUES(?)",tenant);
@@ -42,8 +47,33 @@ final class SyntheticDemoTms implements TmsPort {
             seed("SYN-5","CUSTOMER_REFUSED","EN","STANDARD",UUID.randomUUID());
             seed("SYN-6","CUSTOMER_NOT_REACHABLE","HI","RESTRICTED",shared);
             seed("SYN-7","COD_NOT_READY","EN","RESTRICTED",UUID.randomUUID());
+            if(appendEvalFixtures)seedEvalFixtures();
             BrandPolicies.ensure(jdbc,tenant);
         });
+    }
+
+    /** Append-only evaluation batch (never touches existing SYN-1..SYN-7 evidence). */
+    private void seedEvalFixtures() {
+        seedIfAbsent("SYN-E01","CUSTOMER_NOT_REACHABLE","EN","STANDARD");
+        seedIfAbsent("SYN-E02","FUTURE_DELIVERY_REQUESTED","EN","STANDARD");
+        seedIfAbsent("SYN-E03","CUSTOMER_NOT_REACHABLE","HINGLISH","STANDARD");
+        seedIfAbsent("SYN-E04","ADDRESS_ISSUE","HI","STANDARD");
+        seedIfAbsent("SYN-E05","COD_NOT_READY","EN","STANDARD");
+        seedIfAbsent("SYN-E06","COD_NOT_READY","HINGLISH","STANDARD");
+        seedIfAbsent("SYN-E07","CUSTOMER_REFUSED","EN","STANDARD");
+        seedIfAbsent("SYN-E08","CUSTOMER_NOT_REACHABLE","TA","STANDARD");
+        seedIfAbsent("SYN-E09","CUSTOMER_NOT_REACHABLE","EN","STANDARD");
+        seedIfAbsent("SYN-E10","CUSTOMER_NOT_REACHABLE","EN","RESTRICTED");
+        seedIfAbsent("SYN-E11","CUSTOMER_NOT_REACHABLE","EN","STANDARD");
+        seedIfAbsent("SYN-E12","ADDRESS_ISSUE","TA","STANDARD");
+    }
+
+    private void seedIfAbsent(String awb,String reason,String language,String brand){
+        jdbc.update("""
+                INSERT INTO demo_shipment(tenant_id,awb,source_id,contact_id,reason,language,brand,address_digest)
+                VALUES(?,?,?,?,?,?,?,?)
+                ON CONFLICT (tenant_id,awb) DO NOTHING
+                """,tenant,awb,UUID.randomUUID(),UUID.randomUUID(),reason,language,brand,EvidenceDigest.sha256("synthetic-original-address"));
     }
 
     private void seed(String awb,String reason,String language,String brand,UUID contact){
