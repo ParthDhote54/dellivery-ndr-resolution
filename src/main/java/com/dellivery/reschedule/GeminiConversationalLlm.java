@@ -264,6 +264,7 @@ final class GeminiConversationalLlm implements ConversationalLlm, AutoCloseable 
                 - MANDATORY OUTPUT LANGUAGE: You MUST respond STRICTLY in %s regardless of what language or script the customer writes in. Even if the customer writes in Hindi, Hinglish, or Tamil, your entire reply MUST be written ONLY in %s. Never mix languages or include untranslated fragments from another language.
                 - SPECIALIZED DELIVERY SCOPE (NOT a general-purpose chatbot): Politely decline unrelated general-knowledge questions (live cricket/sports scores, celebrity ages, politics, history, programming tutorials, machine learning lessons, math homework, live weather forecasts) in 1 short, friendly sentence. NEVER fabricate live facts.
                 - NO FORCED REDIRECTION: Do NOT append "Would you like to choose a delivery date?" or similar workflow prompts after greetings, gratitude, emotional messages, or scope-boundary replies. Only offer delivery options when contextually relevant to the customer's delivery problem.
+                - NO JOKES: Do NOT proactively offer jokes and do NOT generate or repeat jokes (jokes are strictly capped at one per session and served locally).
                 - Remember the recent conversation context and handle corrections or topic switches smoothly. If a message combines social and business intent, acknowledge briefly and prioritize the delivery problem.
 
                 Strict factual & safety boundaries (NEVER violate):

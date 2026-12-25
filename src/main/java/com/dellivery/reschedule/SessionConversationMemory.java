@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -17,6 +18,17 @@ final class SessionConversationMemory {
     private static final int MAX_SESSIONS = 256;
     private final Map<String, Deque<ConversationalLlm.Message>> sessions = new ConcurrentHashMap<>();
     private final Map<String, Language> sessionLanguages = new ConcurrentHashMap<>();
+    private final Set<String> jokeAllowanceUsed = ConcurrentHashMap.newKeySet();
+
+    boolean hasUsedJoke(String sessionScope) {
+        return sessionScope != null && !sessionScope.isBlank() && jokeAllowanceUsed.contains(sessionScope);
+    }
+
+    /** Atomically consumes the single-joke allowance for this session. Returns true only once. */
+    boolean tryConsumeJoke(String sessionScope) {
+        if (sessionScope == null || sessionScope.isBlank()) return false;
+        return jokeAllowanceUsed.add(sessionScope);
+    }
 
     void setPreferredLanguage(String sessionScope, Language language) {
         if (sessionScope == null || sessionScope.isBlank() || language == null || language == Language.UNKNOWN) return;
@@ -60,6 +72,7 @@ final class SessionConversationMemory {
         if (sessionScope != null) {
             sessions.remove(sessionScope);
             sessionLanguages.remove(sessionScope);
+            jokeAllowanceUsed.remove(sessionScope);
         }
     }
 }

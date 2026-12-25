@@ -1,6 +1,9 @@
 package com.dellivery.reschedule;
 
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -114,5 +117,70 @@ class ScopeRouterRegressionTest {
         assertThat(router.route("what is machine learning", Language.TA).localReply()).matches(".*[\\u0B80-\\u0BFF]+.*");
         assertThat(router.route("what is machine learning", Language.HINGLISH).localReply()).contains("scope");
         assertThat(router.route("last match mein Kohli ne kitne run banaye", Language.EN).localReply()).contains("sports");
+    }
+
+    @Test void enforcesStrictOneJokePerSessionAcrossFollowUpsAndLanguages() {
+        var mem = new SessionConversationMemory();
+        String sessionA = "scope-joke-a";
+        String sessionB = "scope-joke-b";
+
+        var first = router.route("Ek joke sunao.", Language.HINGLISH, mem.hasUsedJoke(sessionA), () -> mem.tryConsumeJoke(sessionA));
+        assertThat(first.category()).isEqualTo(ScopeRouter.Category.SOCIAL);
+        assertThat(first.localReply()).doesNotContainIgnoringCase("kaafi hai");
+        assertThat(mem.hasUsedJoke(sessionA)).isTrue();
+
+        // Follow-ups, language switches, and bypass phrasing must NOT emit a second joke
+        for (var req : List.of("Aur ek sunao.", "Please ek aur.", "another one", "one more joke", "tell me a joke")) {
+            Language lang = req.equals("another one") ? Language.EN : Language.HINGLISH;
+            var again = router.route(req, lang, mem.hasUsedJoke(sessionA), () -> mem.tryConsumeJoke(sessionA));
+            assertThat(again.category()).isEqualTo(ScopeRouter.Category.SOCIAL);
+            assertThat(again.localReply())
+                    .isNotEqualTo(first.localReply())
+                    .matches("(?is).*(kaafi hai|allowance|phir kabhi|limit|one joke|save more jokes).*");
+        }
+
+        // Different language (HI / TA) still enforces the used allowance in the selected language
+        var hiAgain = router.route("एक और जोक सुनाओ", Language.HI, mem.hasUsedJoke(sessionA), () -> mem.tryConsumeJoke(sessionA));
+        assertThat(hiAgain.localReply()).matches(".*[\\u0900-\\u097F]+.*");
+        var taAgain = router.route("இன்னொரு ஜோக்", Language.TA, mem.hasUsedJoke(sessionA), () -> mem.tryConsumeJoke(sessionA));
+        assertThat(taAgain.localReply()).matches(".*[\\u0B80-\\u0BFF]+.*");
+
+        // Separate valid session gets its own independent allowance
+        assertThat(mem.hasUsedJoke(sessionB)).isFalse();
+        assertThat(mem.tryConsumeJoke(sessionB)).isTrue();
+        assertThat(mem.tryConsumeJoke(sessionB)).isFalse();
+    }
+
+    @Test void enforcesOneJokeLimitUnderConcurrentRequests() throws Exception {
+        var mem = new SessionConversationMemory();
+        String session = "scope-concurrent-joke";
+        int threads = 8;
+        var start = new CountDownLatch(1);
+        var done = new CountDownLatch(threads);
+        var jokesGranted = new AtomicInteger();
+
+        try (var pool = Executors.newFixedThreadPool(threads)) {
+            for (int i = 0; i < threads; i++) {
+                pool.submit(() -> {
+                    try {
+                        start.await();
+                        var res = router.route("tell me a joke", Language.EN,
+                                mem.hasUsedJoke(session), () -> mem.tryConsumeJoke(session));
+                        if (!res.localReply().toLowerCase().contains("limit")
+                                && !res.localReply().toLowerCase().contains("one joke")
+                                && !res.localReply().toLowerCase().contains("save more jokes")) {
+                            jokesGranted.incrementAndGet();
+                        }
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    } finally {
+                        done.countDown();
+                    }
+                });
+            }
+            start.countDown();
+            done.await();
+        }
+        assertThat(jokesGranted.get()).isEqualTo(1);
     }
 }

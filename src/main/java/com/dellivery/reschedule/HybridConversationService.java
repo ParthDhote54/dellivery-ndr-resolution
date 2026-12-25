@@ -118,7 +118,11 @@ final class HybridConversationService {
                     preLang = Language.EN;
                 }
             }
-            ScopeRouter.Decision scope = scopeRouter.route(trimmed, preLang);
+            ScopeRouter.Decision scope = scopeRouter.route(
+                    trimmed,
+                    preLang,
+                    memory.hasUsedJoke(sessionScope),
+                    () -> memory.tryConsumeJoke(sessionScope));
             if (scope.category() != ScopeRouter.Category.BUSINESS && scope.localReply() != null) {
                 // Verify session is active and not suppressed without incrementing clarification counters.
                 try {

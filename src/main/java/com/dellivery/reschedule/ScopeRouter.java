@@ -33,7 +33,9 @@ final class ScopeRouter {
     private static final Pattern EMOTIONAL = Pattern.compile(
             "(?i)(?:\\b(?:mood\\s+(?:kharab|off|bad)|feeling\\s+(?:sad|low|bad|down|stressed|upset|tired)|had\\s+a\\s+(?:bad|rough|tough|hard)\\s+day|man\\s+nahi\\s+lag\\s+raha|pareshan\\s+hoon|dukhi\\s+hoon|stressed\\s+out|depressed|lonely)\\b|मूड\\s*खराब|परेशान\\s*हूँ)");
     private static final Pattern JOKE = Pattern.compile(
-            "(?i)(?:\\b(?:tell\\s+me\\s+a\\s+joke|joke\\s+sunao|ek\\s+joke|make\\s+me\\s+laugh|crack\\s+a\\s+joke)\\b|जोक\\s*सुनाओ)");
+            "(?i)(?:\\b(?:tell\\s+(?:me\\s+)?(?:a|another|one\\s+more)\\s+joke|another\\s+joke|one\\s+more\\s+joke|joke\\s+sunao|ek\\s+(?:aur\\s+)?joke|make\\s+me\\s+laugh|crack\\s+(?:a|another)\\s+joke|hear\\s+a\\s+joke|any\\s+joke|funny\\s+joke)\\b|जोक\\s*सुनाओ|एक\\s*(?:और\\s*)?जोक|ஜோக்)");
+    private static final Pattern MORE_JOKE_FOLLOWUP = Pattern.compile(
+            "(?i)^\\s*(?:please\\s+)?(?:aur\\s+ek(?:\\s+sunao|\\s+joke)?|ek\\s+aur(?:\\s+sunao|\\s+joke|\\s+please)?|one\\s+more(?:\\s+please)?|another\\s+one(?:\\s+please)?|tell\\s+(?:me\\s+)?another|phir\\s+se\\s+sunao|doosra\\s+sunao|dusra\\s+sunao|more\\s+jokes?)\\s*[!.?]*\\s*$|(?:और\\s*एक\\s*सुनाओ|एक\\s*और\\s*सुनाओ|இன்னொன்று|இன்னொரு)");
 
     // Category C — Clearly unrelated general knowledge (zero LLM calls, zero fabricated answers).
     private static final Pattern WEATHER = Pattern.compile(
@@ -46,6 +48,10 @@ final class ScopeRouter {
     private final AtomicLong variation = new AtomicLong();
 
     Decision route(String raw, Language outputLang) {
+        return route(raw, outputLang, false, () -> true);
+    }
+
+    Decision route(String raw, Language outputLang, boolean jokeAlreadyUsed, java.util.function.BooleanSupplier consumeJoke) {
         if (raw == null || raw.isBlank()) return new Decision(Category.BUSINESS, null);
         String text = raw.strip();
         Language lang = outputLang == null || outputLang == Language.UNKNOWN ? Language.EN : outputLang;
@@ -71,7 +77,10 @@ final class ScopeRouter {
         // Pure emotional & joke turns when no delivery object is mentioned (e.g. "aaj mera mood kharab hai").
         boolean hasDeliveryObject = Pattern.compile("(?i)\\b(?:order|parcel|package|shipment|delivery|deliver|reschedule|address|cod|payment)\\b").matcher(text).find();
         if (EMOTIONAL.matcher(text).find() && !hasDeliveryObject) return new Decision(Category.SOCIAL, emotionalReply(lang, idx));
-        if (JOKE.matcher(text).find() && !hasDeliveryObject) return new Decision(Category.SOCIAL, jokeReply(lang, idx));
+        if (!hasDeliveryObject && (JOKE.matcher(text).find() || (jokeAlreadyUsed && MORE_JOKE_FOLLOWUP.matcher(text).find()))) {
+            boolean allowed = !jokeAlreadyUsed && consumeJoke.getAsBoolean();
+            return new Decision(Category.SOCIAL, allowed ? jokeReply(lang, idx) : jokeLimitReply(lang, idx));
+        }
 
         // Category C — Clearly unrelated general knowledge (sports, celeb, tech/academic).
         if ((SPORTS_CELEB.matcher(text).find() || TECH_ACADEMIC.matcher(text).find()) && !hasDeliveryObject) {
@@ -154,6 +163,22 @@ final class ScopeRouter {
                 pick(i, "पार्सल धूप का चश्मा क्यों लेकर आया? क्योंकि उसका भविष्य बहुत उज्ज्वल था!", "साइकिल क्यों गिर गई? क्योंकि उसमें दो-टायर (थकान) थी!", "बॉक्स लुका-छिपी क्यों नहीं खेलते? क्योंकि वे हमेशा पैक रहते हैं!"),
                 pick(i, "Parcel sunglasses kyun laaya? Kyunki uska future bright tha!", "Cycle kyun gir gayi? Kyunki wo two-tired thi!", "Boxes hide-and-seek kyun nahi khelte? Kyunki wo hamesha packed rehte hain!"),
                 pick(i, "பார்சல் ஏன் சன்கிளாஸ் அணிந்து வந்தது? அதன் எதிர்காலம் பிரகாசமாக இருந்ததால்!", "சைக்கிள் ஏன் கீழே விழுந்தது? அது two-tired ஆக இருந்ததால்!", "பெட்டிகள் ஏன் ஒளிந்து விளையாடுவதில்லை? அவை எப்போதும் பேக் செய்யப்பட்டிருக்கும்!"));
+    }
+
+    private static String jokeLimitReply(Language l, int i) {
+        return l.text(
+                pick(i, "Haha, one joke per session is my limit! I'm right here whenever you need help with your delivery.",
+                        "That was my one joke for this chat! Happy to help with any delivery question instead.",
+                        "Haha, I'll save more jokes for another time — I'm here to help with your delivery."),
+                pick(i, "हाहा, इस चैट के लिए एक जोक काफी है! मैं आपकी डिलीवरी में मदद करने के लिए यहाँ हूँ।",
+                        "आज के लिए एक ही जोक की लिमिट है! डिलीवरी से जुड़ी कोई मदद चाहिए तो बताइए।",
+                        "बाकी जोक फिर कभी! अभी मैं आपकी डिलीवरी में सहायता कर सकता हूँ।"),
+                pick(i, "Haha, aaj ke liye ek joke kaafi hai! Main aapki delivery mein help karne ke liye yahan hoon.",
+                        "Is session ke liye mera ek hi joke allowance tha! Delivery se judi koi help chahiye to batayein.",
+                        "Baaki jokes phir kabhi — abhi main aapki delivery mein madad karne ke liye ready hoon."),
+                pick(i, "ஹாஹா, இந்த அமர்விற்கு ஒரு ஜோக் போதும்! உங்கள் டெலிவரியில் உதவ நான் இங்கே இருக்கிறேன்.",
+                        "இன்றைக்கு ஒரு ஜோக் மட்டுமே! டெலிவரி தொடர்பான உதவி வேண்டுமானால் கேளுங்கள்.",
+                        "மற்ற ஜோக்குகளை இன்னொரு நாள் பார்க்கலாம் — உங்கள் டெலிவரிக்காக நான் உதவத் தயார்."));
     }
 
     private static String weatherReply(Language l, int i) {
