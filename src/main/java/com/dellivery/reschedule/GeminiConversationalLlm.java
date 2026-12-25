@@ -196,6 +196,8 @@ final class GeminiConversationalLlm implements ConversationalLlm, AutoCloseable 
             if (ctx.verifiedActionSummary() == null && UNVERIFIED_CLAIM.matcher(text).find()) {
                 return fail(start, model, "UNVERIFIED_MUTATION_CLAIM");
             }
+            // Deterministically correct any hallucinated weekday paired with a valid IST date (e.g. "Friday, December 26" -> "Saturday, December 26").
+            text = correctHallucinatedWeekdays(text, ctx.todayIst());
             var usage = root.path("usageMetadata");
             long inTok = usage.path("promptTokenCount").isNumber() ? usage.path("promptTokenCount").asLong() : 0;
             long outTok = usage.path("candidatesTokenCount").isNumber() ? usage.path("candidatesTokenCount").asLong() : 0;
@@ -218,6 +220,22 @@ final class GeminiConversationalLlm implements ConversationalLlm, AutoCloseable 
             circuitOpenUntilMs.set(Instant.now(clock).toEpochMilli() + CIRCUIT_OPEN_MS);
             consecutiveFailures.set(0);
         }
+    }
+
+    static String correctHallucinatedWeekdays(String text, LocalDate todayIst) {
+        if (text == null || todayIst == null) return text;
+        String result = text;
+        for (int offset = 0; offset <= 4; offset++) {
+            LocalDate d = todayIst.plusDays(offset);
+            String trueDay = d.getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH);
+            String monthFull = d.getMonth().getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH);
+            String monthShort = d.getMonth().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH);
+            int dom = d.getDayOfMonth();
+            // Fix patterns like "Friday, December 26" or "Friday 26 December" -> true weekday name
+            String pat = "(?i)\\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)(,?\\s+(?:(?:" + monthFull + "|" + monthShort + ")\\.?\\s+" + dom + "(?:st|nd|rd|th)?|" + dom + "(?:st|nd|rd|th)?\\s+(?:" + monthFull + "|" + monthShort + ")\\.?|" + d + "))\\b";
+            result = result.replaceAll(pat, trueDay + "$2");
+        }
+        return result;
     }
 
     private static ReplyResult fail(long start, String model, String reason) {

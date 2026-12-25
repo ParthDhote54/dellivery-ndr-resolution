@@ -72,4 +72,15 @@ class HybridLlmSafetyTest {
             assertThat(llm.totalCalls()).isZero();
         }
     }
+
+    @Test void weekdayCorrectorFixesHallucinatedFridayForSaturdayDec26() {
+        String fixed = GeminiConversationalLlm.correctHallucinatedWeekdays(
+                "I can offer you delivery on Friday, December 26, or Sunday, December 28.",
+                LocalDate.of(2026, 12, 25));
+        assertThat(fixed)
+                .contains("Saturday, December 26")
+                .contains("Monday, December 28")
+                .doesNotContain("Friday, December 26")
+                .doesNotContain("Sunday, December 28");
+    }
 }

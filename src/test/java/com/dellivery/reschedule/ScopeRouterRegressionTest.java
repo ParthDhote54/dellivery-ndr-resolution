@@ -22,7 +22,7 @@ class ScopeRouterRegressionTest {
                 "are you there?", "online ho kya?", "available ho",
                 "thanks", "thank you so much", "shukriya", "dhanyavad", "nandri", "you are helpful",
                 "bye", "goodbye", "take care", "alvida", "phir milenge",
-                "aaj mera mood kharab hai", "feeling sad today", "had a rough day", "stressed out", "pareshan hoon",
+                "aaj mera mood kharab hai", "feeling sad today", "had a rough day", "I am having a bad day honestly.", "stressed out", "pareshan hoon",
                 "tell me a joke", "joke sunao", "make me laugh"
         );
         for (String msg : social) {

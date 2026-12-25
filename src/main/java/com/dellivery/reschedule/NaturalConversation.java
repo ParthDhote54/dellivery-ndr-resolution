@@ -121,6 +121,11 @@ final class NaturalConversation {
 
     static SchedulingPolicy.Input schedule(String raw,SchedulingPolicy policy,SchedulingPolicy.Choice current) {
         String s=withoutLeadingContext(raw,"i was not at home|i wasn't at home|i was not home|main ghar pe nahi tha|main ghar par nahi tha|main ghar pe nahi thi|mai ghar pe nahi tha|मैं घर पर नहीं था|நான் வீட்டில் இல்லை");
+        // Generalizable preference-correction handling: when a customer rejects a prior slot/day and provides
+        // a replacement clause (e.g. "morning does not work, change it to tomorrow evening", "not morning, evening",
+        // "instead of morning, make it evening"), isolate the replacement directive so Layer C creates a new RECAP.
+        String replacement = extractReplacementClause(s);
+        if (replacement != null) s = replacement;
         // Kal without a future-oriented expression can refer to yesterday or tomorrow.
         if(s.matches("(?:kal|कल) (?:subah|dopahar|shaam|sham|सुबह|दोपहर|शाम)"))return null;
         if(s.isBlank()||s.length()>144||has(s,UNCERTAINTY)
@@ -145,6 +150,22 @@ final class NaturalConversation {
         if(days.isEmpty()&&current==null)return null;
         String canonical=(days.isEmpty()?"":days.getFirst()+" ")+slots.getFirst();
         return policy.parse(canonical,current);
+    }
+
+    private static String extractReplacementClause(String s) {
+        if (s == null || s.isBlank()) return null;
+        // Match replacement directives after comma/semicolon or contrast markers across EN/HI/Hinglish/TA.
+        var m = Pattern.compile("(?iu)(?:,|;|\\b(?:but|rather|instead|actually|lekin|par|balki|nahi)\\b)\\s*(?:please\\s+)?(?:(?:make|change|switch|move|update|set|deliver|reschedule|shift)\\s+(?:it\\s+|this\\s+|delivery\\s+|my\\s+order\\s+)?(?:to|for|on|in)?\\s*|kar\\s+do\\s*|bhej\\s+dena\\s*|कर\\s+दो\\s*|மாற்றி\\s*)?(.+)$").matcher(s);
+        if (m.find() && m.start() > 0) {
+            String left = s.substring(0, m.start()).strip();
+            String right = m.group(1).strip();
+            boolean leftHasRejectionOrPref = has(left, NEGATION + "|won't|wont|can't|cant|cannot|doesn't|doesnt|don't|dont|not work|no|nahi|nahin|morning|afternoon|evening|subah|dopahar|shaam|सुबह|दोपहर|शाम|காலை|மதியம்|மாலை");
+            boolean rightHasSlot = has(right, "morning|afternoon|evening|subah|dopahar|shaam|sham|सुबह|दोपहर|शाम|காலை|மதியம்|மாலை");
+            if (leftHasRejectionOrPref && rightHasSlot && !has(right, NEGATION + "|" + UNCERTAINTY)) {
+                return right;
+            }
+        }
+        return null;
     }
 
     private static String withoutLeadingContext(String raw,String permittedContext) {

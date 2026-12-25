@@ -31,7 +31,7 @@ final class ScopeRouter {
     private static final Pattern GOODBYE = Pattern.compile(
             "(?i)^\\s*(?:bye+|good\\s*bye|see\\s+you|take\\s+care|tc|alvida|ok\\s+bye|okay\\s+bye|phir\\s+milenge|tata|poitu\\s+varen|अलविदा|बाय)[!.?\\s]*$");
     private static final Pattern EMOTIONAL = Pattern.compile(
-            "(?i)(?:\\b(?:mood\\s+(?:kharab|off|bad)|feeling\\s+(?:sad|low|bad|down|stressed|upset|tired)|had\\s+a\\s+(?:bad|rough|tough|hard)\\s+day|man\\s+nahi\\s+lag\\s+raha|pareshan\\s+hoon|dukhi\\s+hoon|stressed\\s+out|depressed|lonely)\\b|मूड\\s*खराब|परेशान\\s*हूँ)");
+            "(?i)(?:\\b(?:mood\\s+(?:kharab|off|bad)|feeling\\s+(?:sad|low|bad|down|stressed|upset|tired|horrible|awful|overwhelmed)|(?:had|having)\\s+a\\s+(?:bad|rough|tough|hard|terrible|horrible|awful|long|stressful)\\s+day|bad\\s+day|rough\\s+day|terrible\\s+day|man\\s+nahi\\s+lag\\s+raha|pareshan\\s+hoon|dukhi\\s+hoon|stressed\\s+out|depressed|lonely|so\\s+tired|exhausted|really\\s+upset)\\b|मूड\\s*खराब|परेशान\\s*हूँ|बहुत\\s*बुरा\\s*दिन)");
     private static final Pattern JOKE = Pattern.compile(
             "(?i)(?:\\b(?:tell\\s+(?:me\\s+)?(?:a|another|one\\s+more)\\s+joke|another\\s+joke|one\\s+more\\s+joke|joke\\s+sunao|ek\\s+(?:aur\\s+)?joke|make\\s+me\\s+laugh|crack\\s+(?:a|another)\\s+joke|hear\\s+a\\s+joke|any\\s+joke|funny\\s+joke)\\b|जोक\\s*सुनाओ|एक\\s*(?:और\\s*)?जोक|ஜோக்)");
     private static final Pattern MORE_JOKE_FOLLOWUP = Pattern.compile(

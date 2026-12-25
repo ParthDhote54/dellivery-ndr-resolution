@@ -931,7 +931,9 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
         const replyText = reply.message?.trim() || statusFallbackMessage(reply.status, activeLang);
         setMessages(old => [...old, { id: crypto.randomUUID(), text: replyText, actor: 'desk' }]);
       }
-      setChat(await call<Customer>('/customer/case', token, undefined, 'customer'));
+      const updated = await call<Customer>('/customer/case', token, undefined, 'customer');
+      setChat(updated);
+      setUiLangOverride(null);
     } catch (e) {
       if (invalidCustomerSession(e)) {
         markExpired();
