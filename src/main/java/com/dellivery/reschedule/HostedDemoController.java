@@ -29,7 +29,8 @@ class HostedDemoController {
                 "mode","HOSTED_SYNTHETIC",
                 "llmActive",runtime.hybrid().llmActive(),
                 "llmProvider",runtime.hybrid().providerName(),
-                "llmModel",runtime.hybrid().modelName());
+                "llmModel",runtime.hybrid().modelName(),
+                "telemetry",runtime.hybrid().telemetry());
     }
 
     @PostMapping("/ui/demo-session")

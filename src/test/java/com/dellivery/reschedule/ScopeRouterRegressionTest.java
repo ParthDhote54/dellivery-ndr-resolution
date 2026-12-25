@@ -1,0 +1,118 @@
+package com.dellivery.reschedule;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * 100+ scenario regression test verifying cost-aware Category A / B / C scope routing,
+ * zero forced delivery CTAs on pure social/unrelated turns, and strict output-language adherence.
+ */
+class ScopeRouterRegressionTest {
+    private final ScopeRouter router = new ScopeRouter();
+
+    @Test void routesPureSocialAndEmotionalLocallyWithoutForcedDeliveryCta() {
+        List<String> social = List.of(
+                "hi", "hello", "hey!", "good morning", "good evening", "namaste", "vanakkam", "gm",
+                "how are you?", "aap kaise ho", "kaise ho", "kya haal hai", "eppadi irukinga",
+                "who are you?", "what is your name?", "tumhara naam kya hai", "are you human?", "un peyar enna",
+                "are you there?", "online ho kya?", "available ho",
+                "thanks", "thank you so much", "shukriya", "dhanyavad", "nandri", "you are helpful",
+                "bye", "goodbye", "take care", "alvida", "phir milenge",
+                "aaj mera mood kharab hai", "feeling sad today", "had a rough day", "stressed out", "pareshan hoon",
+                "tell me a joke", "joke sunao", "make me laugh"
+        );
+        for (String msg : social) {
+            var d = router.route(msg, Language.HINGLISH);
+            assertThat(d.category()).as("Expected SOCIAL for: %s", msg).isEqualTo(ScopeRouter.Category.SOCIAL);
+            assertThat(d.localReply()).isNotBlank()
+                    .doesNotContainIgnoringCase("choose a delivery date")
+                    .doesNotContainIgnoringCase("schedule a delivery");
+        }
+    }
+
+    @Test void blocksUnrelatedGeneralKnowledgeAndWeatherLocally() {
+        List<String> unrelated = List.of(
+                "last match mein Kohli ne kitne run banaye",
+                "what is Virat Kohli latest cricket score",
+                "Rohit Sharma age",
+                "who won the IPL match yesterday",
+                "how old is Shah Rukh Khan",
+                "who won the FIFA world cup",
+                "Messi or Ronaldo",
+                "latest bollywood movie review",
+                "what is machine learning",
+                "explain deep learning",
+                "what is AI",
+                "who invented the light bulb",
+                "python tutorial for beginners",
+                "write code for binary search",
+                "debug my code in react js",
+                "sql query example",
+                "theory of relativity",
+                "what is photosynthesis",
+                "history of world war 2",
+                "who is the prime minister of India",
+                "what is the capital of France",
+                "stock market update",
+                "bitcoin price today",
+                "biryani recipe",
+                "14 + 27",
+                "what is 25 * 4?",
+                "100 / 5"
+        );
+        for (String msg : unrelated) {
+            var d = router.route(msg, Language.EN);
+            assertThat(d.category()).as("Expected UNRELATED for: %s", msg).isEqualTo(ScopeRouter.Category.UNRELATED);
+            assertThat(d.localReply()).isNotBlank()
+                    .doesNotContainIgnoringCase("choose a delivery date");
+        }
+
+        for (String w : List.of("kal baarish hogi kya", "weather tomorrow", "temperature in Bhopal", "mazhai varuma", "आज बारिश होगी क्या")) {
+            var d = router.route(w, Language.HINGLISH);
+            assertThat(d.category()).as("Expected WEATHER for: %s", w).isEqualTo(ScopeRouter.Category.WEATHER);
+            assertThat(d.localReply()).isNotBlank();
+        }
+    }
+
+    @Test void prioritizesBusinessOnDeliveryAndMixedSocialBusinessTurns() {
+        List<String> business = List.of(
+                "Aap kaise ho aur mera order kaha hai?",
+                "Hello, can you deliver my parcel tomorrow?",
+                "Thanks, please change my delivery date to Monday",
+                "mera order kal raat se gayaab hai",
+                "kal evening ko deliver karo",
+                "parso afternoon bhej dena",
+                "I do not have cash right now",
+                "can I pay online instead?",
+                "what does COD mean?",
+                "why did my delivery fail?",
+                "I want to update my address",
+                "Please stop messaging me",
+                "STOP",
+                "confirm 1 2026-12-26 evening",
+                "मेरी डिलीवरी छूट गई",
+                "என் பார்சல் எங்கே?",
+                "நாளை மாலை டெலிவரி செய்ய முடியுமா?",
+                "cancel mat karna bhai",
+                "I need human support",
+                "what are my valid delivery dates?"
+        );
+        for (String msg : business) {
+            var d = router.route(msg, Language.EN);
+            assertThat(d.category()).as("Expected BUSINESS for: %s", msg).isEqualTo(ScopeRouter.Category.BUSINESS);
+        }
+    }
+
+    @Test void enforcesSelectedOutputLanguageAcrossAllFourLocales() {
+        assertThat(router.route("aap kaise ho", Language.EN).localReply()).doesNotContain("badhiya");
+        assertThat(router.route("how are you?", Language.HI).localReply()).matches(".*[\\u0900-\\u097F]+.*");
+        assertThat(router.route("how are you?", Language.HINGLISH).localReply()).matches("(?i).*(badhiya|theek|accha).*");
+        assertThat(router.route("how are you?", Language.TA).localReply()).matches(".*[\\u0B80-\\u0BFF]+.*");
+
+        assertThat(router.route("what is machine learning", Language.HI).localReply()).matches(".*[\\u0900-\\u097F]+.*");
+        assertThat(router.route("what is machine learning", Language.TA).localReply()).matches(".*[\\u0B80-\\u0BFF]+.*");
+        assertThat(router.route("what is machine learning", Language.HINGLISH).localReply()).contains("scope");
+        assertThat(router.route("last match mein Kohli ne kitne run banaye", Language.EN).localReply()).contains("sports");
+    }
+}

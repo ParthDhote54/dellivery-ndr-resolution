@@ -41,6 +41,9 @@ interface ConversationalLlm {
     default boolean active() { return false; }
     default String providerName() { return "disabled"; }
     default String modelName() { return "none"; }
+    default long totalPromptTokens() { return 0; }
+    default long totalOutputTokens() { return 0; }
+    default long totalCallsMade() { return 0; }
     ReplyResult respond(TurnContext context);
 
     ConversationalLlm DISABLED = context -> ReplyResult.skipped("DISABLED");

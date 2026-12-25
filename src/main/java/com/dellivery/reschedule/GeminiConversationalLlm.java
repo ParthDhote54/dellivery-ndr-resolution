@@ -71,6 +71,8 @@ final class GeminiConversationalLlm implements ConversationalLlm, AutoCloseable 
     private final AtomicInteger consecutiveFailures = new AtomicInteger(0);
     private final AtomicLong circuitOpenUntilMs = new AtomicLong(0);
     private final AtomicInteger totalProviderCalls = new AtomicInteger(0);
+    private final AtomicLong totalPromptTokens = new AtomicLong(0);
+    private final AtomicLong totalOutputTokens = new AtomicLong(0);
 
     GeminiConversationalLlm(Settings settings) {
         this(settings, Clock.systemUTC());
@@ -89,6 +91,9 @@ final class GeminiConversationalLlm implements ConversationalLlm, AutoCloseable 
     @Override public boolean active() { return settings.enabled(); }
     @Override public String providerName() { return settings.enabled() ? "gemini" : "disabled"; }
     @Override public String modelName() { return settings.enabled() ? settings.model() : "none"; }
+    @Override public long totalPromptTokens() { return totalPromptTokens.get(); }
+    @Override public long totalOutputTokens() { return totalOutputTokens.get(); }
+    @Override public long totalCallsMade() { return totalProviderCalls.get(); }
     int totalCalls() { return totalProviderCalls.get(); }
 
     @Override
@@ -194,6 +199,8 @@ final class GeminiConversationalLlm implements ConversationalLlm, AutoCloseable 
             var usage = root.path("usageMetadata");
             long inTok = usage.path("promptTokenCount").isNumber() ? usage.path("promptTokenCount").asLong() : 0;
             long outTok = usage.path("candidatesTokenCount").isNumber() ? usage.path("candidatesTokenCount").asLong() : 0;
+            totalPromptTokens.addAndGet(inTok);
+            totalOutputTokens.addAndGet(outTok);
             long ms = (System.nanoTime() - start) / 1_000_000;
             return new ReplyResult(true, text, null, model, inTok, outTok, ms);
         } catch (RuntimeException ex) {
@@ -255,7 +262,9 @@ final class GeminiConversationalLlm implements ConversationalLlm, AutoCloseable 
                 - Be transparent that you are an AI assistant if asked. Never pretend to have human feelings or personal experiences.
                 - ALWAYS respond directly to the user's CURRENT message first. Answer harmless general-knowledge questions, greetings, definitions (such as COD, NDR, RTO, AI), arithmetic, or jokes directly and accurately WITHOUT repeating the shipment status or forcing a delivery redirect.
                 - MANDATORY OUTPUT LANGUAGE: You MUST respond STRICTLY in %s regardless of what language or script the customer writes in. Even if the customer writes in Hindi, Hinglish, or Tamil, your entire reply MUST be written ONLY in %s. Never mix languages or include untranslated fragments from another language.
-                - Remember the recent conversation context and handle corrections or topic switches smoothly.
+                - SPECIALIZED DELIVERY SCOPE (NOT a general-purpose chatbot): Politely decline unrelated general-knowledge questions (live cricket/sports scores, celebrity ages, politics, history, programming tutorials, machine learning lessons, math homework, live weather forecasts) in 1 short, friendly sentence. NEVER fabricate live facts.
+                - NO FORCED REDIRECTION: Do NOT append "Would you like to choose a delivery date?" or similar workflow prompts after greetings, gratitude, emotional messages, or scope-boundary replies. Only offer delivery options when contextually relevant to the customer's delivery problem.
+                - Remember the recent conversation context and handle corrections or topic switches smoothly. If a message combines social and business intent, acknowledge briefly and prioritize the delivery problem.
 
                 Strict factual & safety boundaries (NEVER violate):
                 - You have NO authority to execute, book, register, modify, cancel, refund, discount, or confirm any delivery action. NEVER claim a delivery request was registered, booked, scheduled, confirmed, sent, refunded, or completed unless the authoritative state below explicitly says so.

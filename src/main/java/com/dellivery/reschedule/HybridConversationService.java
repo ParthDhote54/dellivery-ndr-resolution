@@ -40,6 +40,11 @@ final class HybridConversationService {
     private final SessionConversationMemory memory = new SessionConversationMemory();
     private final Clock clock;
     private final SchedulingPolicy schedulingPolicy;
+    private final ScopeRouter scopeRouter = new ScopeRouter();
+    private final java.util.concurrent.atomic.AtomicLong localSocialTurns = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong localUnrelatedTurns = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong localLangSwitchTurns = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong llmTurns = new java.util.concurrent.atomic.AtomicLong();
 
     HybridConversationService(Reschedule workflow, CaseStore cases, ConversationalLlm llm, Clock clock) {
         this.workflow = workflow;
@@ -52,6 +57,21 @@ final class HybridConversationService {
     boolean llmActive() { return llm.active(); }
     String providerName() { return llm.providerName(); }
     String modelName() { return llm.modelName(); }
+    java.util.Map<String, Object> telemetry() {
+        long local = localSocialTurns.get() + localUnrelatedTurns.get() + localLangSwitchTurns.get();
+        long external = llmTurns.get();
+        long total = local + external;
+        return java.util.Map.of(
+                "localSocialTurns", localSocialTurns.get(),
+                "localUnrelatedTurns", localUnrelatedTurns.get(),
+                "localLangSwitchTurns", localLangSwitchTurns.get(),
+                "llmTurns", external,
+                "localSharePct", total == 0 ? 0.0 : Math.round((local * 1000.0) / total) / 10.0,
+                "llmCalls", llm.totalCallsMade(),
+                "promptTokens", llm.totalPromptTokens(),
+                "outputTokens", llm.totalOutputTokens()
+        );
+    }
 
     Reschedule.Reply handleCustomerTurn(UUID caseId, UUID commandId, String rawText, String sessionScope) {
         // 0. Handle explicit natural-language language preference switches FIRST
@@ -74,6 +94,7 @@ final class HybridConversationService {
             Language naturalSwitch = detectExplicitLanguageRequest(trimmed);
             if (naturalSwitch != null) {
                 memory.setPreferredLanguage(sessionScope, naturalSwitch);
+                localLangSwitchTurns.incrementAndGet();
                 // Best-effort sync of Layer C language column using clean "language <code>" command
                 // (never sends the raw prose into Layer C clarification/escalation!).
                 Reschedule.Reply synced = workflow.customerTurn(caseId, commandId, "language " + naturalSwitch.name().toLowerCase(Locale.ROOT), sessionScope);
@@ -84,6 +105,35 @@ final class HybridConversationService {
                 String ack = languageAck(naturalSwitch);
                 memory.append(sessionScope, trimmed, ack);
                 return new Reschedule.Reply("CONVERSATION", synced.revision(), ack);
+            }
+
+            // 0b. Cost-aware scope routing for pure Category A (social/emotional) and Category C (unrelated/weather).
+            // Bypasses Layer C clarification counters, preserves pending confirmations, and spends ZERO LLM tokens.
+            Language preLang = memory.preferredLanguage(sessionScope);
+            if (preLang == null) {
+                try {
+                    var r = cases.find(caseId);
+                    preLang = r.language() == Language.UNKNOWN ? Language.EN : r.language();
+                } catch (RuntimeException ignored) {
+                    preLang = Language.EN;
+                }
+            }
+            ScopeRouter.Decision scope = scopeRouter.route(trimmed, preLang);
+            if (scope.category() != ScopeRouter.Category.BUSINESS && scope.localReply() != null) {
+                // Verify session is active and not suppressed without incrementing clarification counters.
+                try {
+                    var r = cases.find(caseId);
+                    if (r.suppressed() || !cases.sessionActive(r, sessionScope)) {
+                        memory.clear(sessionScope);
+                        return null;
+                    }
+                    if (scope.category() == ScopeRouter.Category.SOCIAL) localSocialTurns.incrementAndGet();
+                    else localUnrelatedTurns.incrementAndGet();
+                    memory.append(sessionScope, trimmed, scope.localReply());
+                    return new Reschedule.Reply("CONVERSATION", r.revision(), scope.localReply());
+                } catch (RuntimeException ignored) {
+                    // Fall through to authoritative Layer C check if session lookup fails.
+                }
             }
         }
 
@@ -158,6 +208,7 @@ final class HybridConversationService {
         }
 
         // 5. Invoke Layer A completely outside SQL transactions; fall back gracefully in the EXACT target language.
+        llmTurns.incrementAndGet();
         var llmResult = llm.respond(ctx);
         if (!llmResult.ok() || llmResult.reply() == null || llmResult.reply().isBlank()) {
             return localizedFallback(deterministic, effectiveOutputLang, sanitized.get());
