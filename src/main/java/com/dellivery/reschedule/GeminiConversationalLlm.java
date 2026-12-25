@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 final class GeminiConversationalLlm implements ConversationalLlm, AutoCloseable {
     private static final int CIRCUIT_FAILURE_THRESHOLD = 3;
     private static final long CIRCUIT_OPEN_MS = 60_000L;
-    private static final int MAX_OUTPUT_TOKENS = 220;
+    private static final int MAX_OUTPUT_TOKENS = 480;
     private static final long OVERALL_DEADLINE_MS = 6_500L;
     private static final long PRIMARY_TIMEOUT_MS = 3_800L;
     private static final long FALLBACK_MIN_BUDGET_MS = 1_200L;
@@ -175,12 +175,19 @@ final class GeminiConversationalLlm implements ConversationalLlm, AutoCloseable 
             if (code != 200) return fail(start, model, "HTTP_" + code);
 
             var root = mapper.readTree(response.body());
-            var textNode = root.path("candidates").path(0).path("content").path("parts").path(0).path("text");
-            String text = textNode.asString("").strip();
+            var candidate = root.path("candidates").path(0);
+            String finish = candidate.path("finishReason").asString("");
+            String text = candidate.path("content").path("parts").path(0).path("text").asString("").strip();
             if (text.isEmpty() || text.length() > 1400) return fail(start, model, "EMPTY_OR_OVERSIZED");
-            // Safety filter: never echo internal keys or claim unauthorized actions.
+            if ("MAX_TOKENS".equalsIgnoreCase(finish) && !text.endsWith(".") && !text.endsWith("?") && !text.endsWith("!") && !text.endsWith("।")) {
+                return fail(start, model, "TRUNCATED_OUTPUT");
+            }
+            // Safety filter: never echo internal keys or falsely claim an unverified booking/cancellation.
             if (text.contains("AIza") || text.contains("x-goog-api-key") || text.contains("Bearer ")) {
                 return fail(start, model, "UNSAFE_OUTPUT_FILTERED");
+            }
+            if (ctx.verifiedActionSummary() == null && text.matches("(?is)^(done!?|booked!?|confirmed!?|scheduled!?|ho gaya!?|confirm ho gaya!?).*")) {
+                return fail(start, model, "UNVERIFIED_MUTATION_CLAIM");
             }
             var usage = root.path("usageMetadata");
             long inTok = usage.path("promptTokenCount").isNumber() ? usage.path("promptTokenCount").asLong() : 0;
@@ -244,7 +251,7 @@ final class GeminiConversationalLlm implements ConversationalLlm, AutoCloseable 
                 Communication style:
                 - Be natural, friendly, calm, patient, and concise (usually 1-3 sentences). Write plain text without markdown asterisks or headers. Adapt smoothly to the user's mood: calm and empathetic when frustrated, brief when impatient, simple when confused, lightly warm when friendly.
                 - Be transparent that you are an AI assistant if asked. Never pretend to have human feelings or personal experiences.
-                - ALWAYS respond directly to the user's CURRENT message first. Answer harmless general-knowledge questions, greetings, definitions, arithmetic, or jokes naturally WITHOUT forcing a delivery redirect after every answer.
+                - ALWAYS respond directly to the user's CURRENT message first. Answer harmless general-knowledge questions, greetings, definitions (such as COD, NDR, RTO, AI), arithmetic, or jokes directly and accurately WITHOUT repeating the shipment status or forcing a delivery redirect.
                 - Mirror the user's language AND script naturally. Preferred session language: %s. If the user writes in Devanagari Hindi, reply strictly in Devanagari Hindi (never Romanized Hinglish). If the user writes in Tamil script, reply strictly in Tamil script (never Romanized Tanglish). Only use Roman Hindi (Hinglish) when the user writes in Roman Hindi or Hinglish is selected.
                 - Remember the recent conversation context and handle corrections or topic switches smoothly.
 
