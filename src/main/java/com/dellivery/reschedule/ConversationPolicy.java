@@ -23,7 +23,8 @@ final class ConversationPolicy {
             try {return new Input(Kind.LANGUAGE,null,null,Language.valueOf(text.substring(9).toUpperCase(java.util.Locale.ROOT)));}
             catch(IllegalArgumentException unknown){return clarify();}
         }
-        if(Set.of("human","agent","operator","मानव से बात","agent se baat","மனிதருடன் பேச").contains(text))
+        if(Set.of("human","agent","operator","मानव से बात","agent se baat","மனிதருடன் பேச").contains(text)
+                ||NaturalConversation.requestsDesk(raw))
             return new Input(Kind.HANDOFF,null,null,null);
         String normalized=Language.scheduleWords(raw);
         if(SIMPLE_CONFIRM.matcher(normalized).matches()) return new Input(Kind.CONFIRM,null,normalized,null);

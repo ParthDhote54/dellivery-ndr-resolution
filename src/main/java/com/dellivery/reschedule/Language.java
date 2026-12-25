@@ -11,7 +11,7 @@ enum Language {
         StringBuilder normalized = new StringBuilder();
         input.strip().toLowerCase(Locale.ROOT).codePoints().forEach(c -> {
             int digit = Character.digit(c,10);
-            normalized.appendCodePoint(digit>=0?'0'+digit:c);
+            normalized.appendCodePoint(digit>=0?'0'+digit:c=='’'?'\'':c);
         });
         return normalized.toString();
     }

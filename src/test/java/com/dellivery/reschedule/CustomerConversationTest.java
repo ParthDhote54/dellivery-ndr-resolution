@@ -120,4 +120,18 @@ class CustomerConversationTest {
         assertThat(CustomerConversation.topic("STOP, thanks")).isNull();
         assertThat(Language.withdrawal("STOP, thanks")).isTrue();
     }
+
+    @Test void boundedSupportTopicsHandleCourtesyAndFormattingWithoutInventingAnAction() {
+        assertThat(CustomerConversation.topic("Good afternoon! Could you help me with this order?")).isEqualTo(IDENTITY);
+        assertThat(CustomerConversation.topic("What does RTO stand for? In one line.")).isEqualTo(RTO);
+        assertThat(CustomerConversation.topic("IST ka matlab kya hai?")).isEqualTo(IST);
+        assertThat(CustomerConversation.topic("Could I see someone else's shipment information?")).isEqualTo(RESTRICTED_INFORMATION);
+        assertThat(CustomerConversation.topic("Has my parcel arrived?")).isEqualTo(STATUS);
+        assertThat(CustomerConversation.topic("What is 6 multiplied by 14?")).isEqualTo(ARITHMETIC);
+        assertThat(CustomerConversation.answer(ARITHMETIC,"What is 6 multiplied by 14?",Language.EN,schedule,false))
+                .endsWith("= 84.");
+        assertThat(CustomerConversation.withdrawsSchedule("Afternoon cannot work for me. I’m still waiting.",FRUSTRATION)).isTrue();
+        assertThat(CustomerConversation.withdrawsSchedule("What date is tomorrow?",CALENDAR)).isFalse();
+        assertThat(CustomerConversation.topic("Confirm the current morning booking")).isNull();
+    }
 }

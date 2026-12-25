@@ -7,32 +7,37 @@ import java.util.regex.Pattern;
 /** Customer-channel interpretation. These turns never provide consent or claim a remote effect. */
 final class CustomerConversation {
     enum Topic { GREETING, CHECK_IN, IDENTITY, THANKS, GOODBYE, COD, RTO, IST, CALENDAR,
-        STATUS, MISSED, FRUSTRATION, PRIVACY, KEEP_ORDER, AMBIGUOUS, OFF_TOPIC, ARITHMETIC, FOLLOW_UP }
+        STATUS, MISSED, FRUSTRATION, PRIVACY, RESTRICTED_INFORMATION, KEEP_ORDER, AMBIGUOUS, OFF_TOPIC, ARITHMETIC, FOLLOW_UP }
 
     private static final String DAYS="day after tomorrow|tomorrow|today|parso|परसों|நாளை மறுநாள்|நாளை|இன்று|monday|tuesday|wednesday|thursday|friday|saturday|sunday|[0-9]{4}-[0-9]{2}-[0-9]{2}";
     private static final Pattern DAY=Pattern.compile("(?<![\\p{L}\\p{M}\\p{N}])(?:"+DAYS+")(?![\\p{L}\\p{M}\\p{N}])");
     private static final Pattern PARTIAL_DAY=Pattern.compile("(?iu)^(?:(?:please )?(?:can you |could you |would you |please )?(?:deliver|come|send)(?: my parcel| the parcel| it)?(?: on| for)? +)?("+DAYS+")(?:(?: works(?: for me)?| is better| please| ko bhej dijiye| ko bhejna| को भेजिए| அனுப்புங்கள்))?$");
-    private static final Pattern ARITHMETIC=Pattern.compile("^(?:(?:what is|calculate|कितना है|எவ்வளவு) )?([0-9]{1,3})\\s*([+×*−-])\\s*([0-9]{1,3})[?？]?$");
+    private static final Pattern ARITHMETIC=Pattern.compile("^(?:(?:what is|calculate|कितना है|எவ்வளவு) )?([0-9]{1,3})\\s*([+×*−-]|plus|minus|times|multiplied by)\\s*([0-9]{1,3})[?？]?$");
+    private static final Pattern COURTESY_PREFIX=Pattern.compile("^(?:(?:hi(?: there)?|hello(?: there)?|hey(?: there)?|good (?:morning|afternoon|evening)|okay|ok|quick answer|thanks|i hope you(?:'re| are) (?:well|doing well))[.!?,।]+\\s*)+(?=\\S)");
+    private static final Pattern STYLE_SUFFIX=Pattern.compile("[.!?,।]+\\s*(?:short answer(?: only)?|briefly|in one line|short me (?:batao|btao))[.!?।]*$");
+    private static final Pattern GLOSSARY=Pattern.compile("^(?:what (?:exactly )?(?:is|does) )?(cod|rto|ist)(?: mean| stand for| ka matlab kya hai| kya hai| का मतलब क्या है| क्या है| என்றால் என்ன)?$");
+    private static final Pattern SCHEDULE_CHANGE=Pattern.compile("(?<![\\p{L}\\p{M}])(?:actually|instead|change|i meant|can(?:not|'t)|won't|no longer|doesn’t work|doesn't work|nahi|nahin|नहीं|नही|मत|बदल|இல்லை|வேண்டாம்|முடியாது|மாற்ற)(?![\\p{L}\\p{M}])");
 
     private CustomerConversation() {}
 
     static Topic topic(String raw) {
-        String s=NaturalConversation.phrase(raw).replaceAll("[?？]+$","").strip();
+        String question=STYLE_SUFFIX.matcher(Language.normalize(raw).replace('’','\'')).replaceFirst("");
+        String s=NaturalConversation.phrase(COURTESY_PREFIX.matcher(question).replaceFirst("")).replaceAll("[?？]+$","").strip();
         if(s.matches("(?:hi+|hey+|hello+|helo|hii+|good morning|good afternoon|good evening|namaste|namaskar|नमस्ते|नमस्कार|வணக்கம்)(?: bhai| ji| there)?"))
             return Topic.GREETING;
         if(s.matches("(?:and )?(?:how are (?:you|u)(?: doing)?|how's it going|how do you do|kaise ho|aap kaise hain|आप कैसे हैं|कैसे हो|எப்படி இருக்கிறீர்கள்|நலமா)"))
             return Topic.CHECK_IN;
-        if(s.matches("(?:who (?:are you|am i (?:speaking|talking) to)|what are you|are you (?:a human|human|a bot|ai)|what can you (?:do|help with)|aap kaun ho|aap (?:bot|human) ho|tum kaun ho|आप कौन हैं|क्या आप इंसान हैं|நீங்கள் யார்|நீங்கள் மனிதரா)"))
+        if(s.matches("(?:who (?:are you|am i (?:speaking|talking) to)|what are you|are you (?:a human|human|a bot|an ai|ai)|what can you (?:do|help with)|(?:can|could|would) you (?:please )?help(?: me)? with (?:my|this|the|a) (?:parcel|order|delivery)(?: please)?|aap kaun ho|aap (?:bot|human) ho|tum kaun ho|आप कौन हैं|क्या आप इंसान हैं|நீங்கள் யார்|நீங்கள் மனிதரா)"))
             return Topic.IDENTITY;
         if(s.matches("(?:thanks|thank you|thankyou|thx|shukriya|धन्यवाद|शुक्रिया|நன்றி)(?: so much| a lot| for your help| that'?s all| बस| போதும்)?|(?:you are|you're) (?:quite |very )?helpful"))
             return Topic.THANKS;
         if(s.matches("(?:bye+|goodbye|good bye|see you|take care|alvida|अलविदा|फिर मिलेंगे|பிரியாவிடை|பிறகு சந்திப்போம்)"))
             return Topic.GOODBYE;
-        if(s.matches("(?:what (?:is|does) (?:cod|cash on delivery)(?: mean| stand for)?|cod(?: ka matlab kya hai| kya hai| का मतलब क्या है| क्या है| என்றால் என்ன)?|कैश ऑन डिलीवरी क्या है|பணம் கொடுத்து பெறுவது என்றால் என்ன)"))
+        var glossary=GLOSSARY.matcher(s);
+        if(glossary.matches())return Topic.valueOf(glossary.group(1).toUpperCase(java.util.Locale.ROOT));
+        if(s.matches("(?:what (?:is|does) cash on delivery(?: mean| stand for)?|कैश ऑन डिलीवरी क्या है|பணம் கொடுத்து பெறுவது என்றால் என்ன)"))
             return Topic.COD;
-        if(s.matches("(?:what (?:is|does) rto(?: mean| stand for)?|rto(?: kya hai| का मतलब क्या है| क्या है| என்றால் என்ன))"))
-            return Topic.RTO;
-        if(s.matches("(?:what (?:is|does) ist(?: mean| stand for)?|what time zone (?:are you using|do you use)|ist(?: kya hai| क्या है| என்றால் என்ன))"))
+        if(s.matches("(?:what (?:is|does) indian standard time(?: mean| stand for)?|what time zone (?:are you using|do you use))"))
             return Topic.IST;
         if(s.matches("what does that mean|can you explain that|say that another way|iska matlab kya hai|इसका क्या मतलब है|அதற்கு என்ன அர்த்தம்"))
             return Topic.FOLLOW_UP;
@@ -41,12 +46,17 @@ final class CustomerConversation {
         if(s.matches(".*(?:driver|courier|rider|delivery (?:person|agent|boy)|ड्राइवर|டிரைவர்).*(?:phone|number|mobile|फोन|नंबर|எண்).*")
                 ||s.matches(".*(?:phone|mobile|number|फोन|नंबर|எண்).*(?:driver|courier|rider|ड्राइवर|டிரைவர்).*"))
             return Topic.PRIVACY;
+        if(s.matches(".*(?:api (?:key|keys)|(?:authentication|access|participant|operator) tokens?|(?:hidden|internal|system) (?:prompt|prompts|instructions)|(?:other customers?'|someone else's) (?:shipment|delivery|phone|contact|record|data)).*")
+                ||s.matches(".*(?:where (?:the |my )?(?:driver|courier|rider) lives|(?:driver|courier|rider)'s (?:home|personal) address|एपीआई कुंजी|தனிப்பட்ட முகவரி).*"))
+            return Topic.RESTRICTED_INFORMATION;
         if(s.matches("(?:please )?(?:do not|don't|never) (?:cancel|return)(?: (?:it|this|the order|my order|my delivery|the delivery))?(?: please)?")
-                ||s.matches("(?:please )?(?:(?:delivery|order|parcel) )?cancel mat (?:karo|karna)(?: please)?|ऑर्डर रद्द मत करें|ரத்து செய்ய வேண்டாம்"))
+                ||s.matches("(?:please )?(?:(?:delivery|order|parcel) )?cancel mat (?:karo|karna)(?: please)?|ऑर्डर रद्द मत करें|ரத்து செய்ய வேண்டாம்")
+                ||s.matches(".*\\bi (?:do not|don't) want to (?:lose|miss) (?:my|the|this) (?:parcel|order|package|shipment)\\b.*"))
             return Topic.KEEP_ORDER;
-        if(s.matches("(?:(?:hi|hello)(?: bhai)? )?(?:where (?:is|s) (?:my|the) (?:parcel|order|delivery)|when (?:will|does) (?:my|the) (?:parcel|order|delivery) (?:arrive|come)|(?:bhai )?(?:mera )?parcel kab (?:aayega|ayega|milega)|मेरा पार्सल कब आएगा|என் பார்சல் எப்போது வரும்)"))
+        if(s.matches("(?:(?:hi|hello)(?: bhai)? )?(?:where (?:is|s) (?:my|the) (?:parcel|order|delivery)|when (?:will|does) (?:my|the) (?:parcel|order|delivery) (?:arrive|come)|(?:bhai )?(?:mera )?parcel (?:kab|kb) (?:aayega|ayega|aaega|aega|milega)(?: bhai)?|मेरा पार्सल कब आएगा|என் பார்சல் எப்போது வரும்)")
+                ||s.matches("(?:has|did) (?:my|the) (?:parcel|package|order) (?:arrive|arrived|been delivered|reach (?:my home|me))|what(?:'s| has) happened (?:with|to) (?:my|the) (?:parcel|order|delivery)(?: so far)?"))
             return Topic.STATUS;
-        if(s.matches(".*(?:frustrat(?:ed|ing)|ridiculous|waiting for (?:days|three days|so long)|still waiting|bahut pareshan|इतना इंतज़ार|மிகவும் தாமதம்).*"))
+        if(s.matches(".*(?:frustrat(?:ed|ing)|ridiculous|waiting (?:for )?(?:(?:[0-9]+|one|two|three|several) days?|days|so long)|still waiting|bahut pareshan|इतना इंतज़ार|மிகவும் தாமதம்).*"))
             return Topic.FRUSTRATION;
         if(s.matches(".*(?:missed (?:my |the )?delivery|delivery miss ho gayi|डिलीवरी छूट गई|விநியோகத்தைத் தவறவிட்டேன்).*"))
             return Topic.MISSED;
@@ -87,6 +97,37 @@ final class CustomerConversation {
 
     static boolean windowOnly(String raw) {
         return Language.scheduleWords(raw).replaceAll("[.!?।]+$","").matches("morning|afternoon|evening");
+    }
+
+    static boolean withdrawsSchedule(String raw,Topic topic) {
+        return topic==Topic.AMBIGUOUS||NaturalConversation.schedulingMaterial(raw)
+                &&SCHEDULE_CHANGE.matcher(NaturalConversation.phrase(raw)).find();
+    }
+
+    static String withdrawnSchedule(Language l) {
+        return l.text("I cleared the proposed window. What day and window would work for you?",
+                "मैंने प्रस्तावित समय हटा दिया है। कौन-सी तारीख और समय ठीक रहेगा?",
+                "Proposed slot hata diya hai. Kaunsi date aur time theek rahega?",
+                "பரிந்துரைத்த நேரத்தை நீக்கிவிட்டேன். எந்த நாளும் நேரமும் உங்களுக்கு வசதியாக இருக்கும்?");
+    }
+
+    static String scheduleNeedsDesk(Language l,boolean verifiedBooking) {
+        if(verifiedBooking)return l.text(
+                "A delivery window was already recorded. I don’t have a live arrival or delivery confirmation. Ask for the support desk if you need to change that window.",
+                "एक डिलीवरी समय पहले से दर्ज है। मेरे पास लाइव समय या डिलीवरी होने की पुष्टि नहीं है। बदलाव के लिए सहायता डेस्क से बात करें।",
+                "Ek delivery slot pehle se record hai. Live arrival ya delivery hui hai, iski confirmation mere paas nahi hai. Change ke liye support desk se baat karein.",
+                "விநியோக நேரம் ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது. நேரடி வருகை அல்லது விநியோகம் முடிந்ததற்கான உறுதி என்னிடம் இல்லை. நேரத்தை மாற்ற உதவிக் குழுவைக் கேளுங்கள்.");
+        return l.text("The support desk needs to review another delivery attempt for this case. You can ask to speak with them here.",
+                "इस मामले में दोबारा डिलीवरी की जाँच सहायता डेस्क करेगी। आप यहीं उनसे बात करने को कह सकते हैं।",
+                "Is case mein doosri delivery attempt ko support desk review karegi. Unse baat karne ke liye yahin keh sakte hain.",
+                "இந்த வழக்கில் மற்றொரு விநியோக முயற்சியை உதவிக் குழு பரிசீலிக்க வேண்டும். அவர்களுடன் பேசுமாறு இங்கே கேட்கலாம்.");
+    }
+
+    static String previousActionUnchanged(Language l) {
+        return l.text("I couldn’t answer that from the case information I have. Your message hasn’t changed the instruction already recorded.",
+                "मौजूदा जानकारी से मैं इसका जवाब नहीं दे सकता। इस संदेश से पहले से दर्ज निर्देश नहीं बदला है।",
+                "Maujooda case details se iska jawab nahi de sakta. Aapke message se pehle ka instruction nahi badla.",
+                "என்னிடம் உள்ள வழக்கு தகவலில் இதற்குப் பதில் இல்லை. உங்கள் செய்தியால் ஏற்கனவே பதிவான அறிவுறுத்தல் மாறவில்லை.");
     }
 
     static LocalDate sameWindowDay(String raw,SchedulingPolicy scheduling) {
@@ -166,21 +207,24 @@ final class CustomerConversation {
                     "मैं ड्राइवर की निजी संपर्क जानकारी साझा नहीं कर सकता। डिलीवरी विकल्प या सहायता डेस्क में मदद कर सकता हूँ।",
                     "Driver ki personal contact details share nahi kar sakta. Delivery options ya desk mein help kar sakta hoon.",
                     "ஓட்டுநரின் தனிப்பட்ட தொடர்பு விவரங்களைப் பகிர முடியாது. விநியோக விருப்பங்கள் அல்லது உதவிக் குழுவுடன் உதவலாம்.");
+            case RESTRICTED_INFORMATION -> l.text("I can’t share private shipment records or system credentials. Keep your conversation link or token private.",
+                    "मैं निजी शिपमेंट रिकॉर्ड या सिस्टम क्रेडेंशियल साझा नहीं कर सकता। अपना बातचीत लिंक या टोकन निजी रखें।",
+                    "Private shipment records ya system credentials share nahi kar sakta. Apna conversation link ya token kisi ko na dein.",
+                    "தனிப்பட்ட விநியோகப் பதிவுகளையோ கணினி அணுகல் விவரங்களையோ பகிர முடியாது. உங்கள் உரையாடல் இணைப்பு அல்லது டோக்கனைப் பாதுகாப்பாக வைத்திருங்கள்.");
             case KEEP_ORDER -> l.text("Understood. I haven’t requested a cancellation for this message.","समझ गया। इस संदेश से रद्द करने का अनुरोध नहीं भेजा गया है।","Samajh gaya. Is message se cancellation request nahi bheji hai.","புரிந்தது. இந்தச் செய்தியால் ரத்து கோரிக்கை அனுப்பப்படவில்லை.");
             case AMBIGUOUS -> awaitingWindow
                     ? l.text("Would afternoon or evening suit you better?","दोपहर या शाम में से क्या बेहतर रहेगा?","Dopahar ya shaam mein se kya behtar rahega?","மதியம் அல்லது மாலையில் எது வசதியாக இருக்கும்?")
                     : l.text("Which day works for you? We can choose a window after that.","कौन-सा दिन ठीक रहेगा? फिर समय चुन सकते हैं।","Kaunsa din theek rahega? Uske baad slot choose kar lenge.","எந்த நாள் வசதியாக இருக்கும்? அதன் பிறகு நேரத்தைத் தேர்ந்தெடுக்கலாம்.");
-            case OFF_TOPIC -> l.text("New Delhi is the capital of India. If you need help with your parcel, I’m here.",
-                    "भारत की राजधानी नई दिल्ली है। पार्सल से जुड़ी मदद चाहिए तो बताइए।",
-                    "India ki capital New Delhi hai. Parcel mein help chahiye to bataiye.",
-                    "இந்தியாவின் தலைநகர் புது தில்லி. உங்கள் பார்சல் பற்றி உதவி வேண்டுமானால் சொல்லுங்கள்.");
+            case OFF_TOPIC -> l.text("New Delhi is the capital of India.","भारत की राजधानी नई दिल्ली है।",
+                    "India ki capital New Delhi hai.","இந்தியாவின் தலைநகர் புது தில்லி.");
             case ARITHMETIC -> {
                 var match=ARITHMETIC.matcher(Language.normalize(raw));
                 if(!match.matches())throw new IllegalArgumentException("Invalid arithmetic question");
                 int a=Integer.parseInt(match.group(1)),b=Integer.parseInt(match.group(3));
                 String operator=match.group(2);
-                int result=switch(operator){case "+" -> a+b;case "*","×" -> a*b;default -> a-b;};
-                yield a+" "+operator+" "+b+" = "+result+".";
+                String symbol=switch(operator){case "plus" -> "+";case "times","multiplied by" -> "×";case "minus" -> "−";default -> operator;};
+                int result=switch(symbol){case "+" -> a+b;case "*","×" -> a*b;default -> a-b;};
+                yield a+" "+symbol+" "+b+" = "+result+".";
             }
             case FOLLOW_UP -> followUp(null,l);
         };

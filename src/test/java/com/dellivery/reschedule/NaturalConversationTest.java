@@ -84,6 +84,19 @@ class NaturalConversationTest {
         assertThat(parser.parse("I don't want to pay online. Return it or wait.",null,"CUSTOMER_REFUSED",null,null).choice()).isNull();
         assertThat(parser.parse("I did not order the parcel. Maybe cancel it.",null,"CUSTOMER_REFUSED",null,null).choice()).isNull();
     }
+
+    @Test void parcelPreservationAndHindiMissedDeliveryAreNotDeclinesOrDiscounts() {
+        var parser=new ConversationPolicy(new SchedulingPolicy(Clock.systemUTC()));
+        for(String text:new String[]{"I don't want to lose this shipment", "I do not want to miss my order"}) {
+            assertThat(parser.parse(text,null,"CUSTOMER_REFUSED",null,null).kind()).isEqualTo(ConversationPolicy.Kind.CLARIFY);
+        }
+        assertThat(parser.parse("I do not want to accept my parcel",null,"CUSTOMER_REFUSED",null,null).choice().kind())
+                .isEqualTo(ActionChoice.Kind.RTO);
+        assertThat(parser.parse("कल डिलीवरी छूट गयी। अब क्या करूँ?",null).kind()).isEqualTo(ConversationPolicy.Kind.CLARIFY);
+        assertThat(parser.parse("डिलीवरी छूट गई। शुल्क में छूट चाहिए।",null).kind()).isEqualTo(ConversationPolicy.Kind.POLICY_LIMIT);
+        assertThat(parser.parse("Could I speak to a person, please?",null).kind()).isEqualTo(ConversationPolicy.Kind.HANDOFF);
+        assertThat(parser.parse("Can a person fix that?",null).kind()).isEqualTo(ConversationPolicy.Kind.CLARIFY);
+    }
     @Test void topicalQuestionsAndDirectedAbuseNeverProposeAnEffect() {
         var parser=new ConversationPolicy(new SchedulingPolicy(Clock.systemUTC()));
         for(String input:new String[]{"Suggest a budget mobile phone", "आज मैच कौन जीता", "kal cricket score batao", "இன்று போட்டியில் யார் வென்றார்"})

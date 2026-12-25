@@ -124,13 +124,41 @@ final class Reschedule {
             row=store.find(id);
         }
         var proposedDay=customer?store.proposedDay(row,participantScope):null;
-        var topic=customer&&(input.kind()==ConversationPolicy.Kind.CLARIFY||input.kind()==ConversationPolicy.Kind.REDIRECT)
-                ?CustomerConversation.topic(text):null;
+        var latest=store.latest(id);
+        boolean alreadyRecorded=latest!=null&&latest.revision()==row.revision()&&RECORDED.contains(latest.state());
+        boolean verifiedBooking=latest!=null&&latest.state().equals("VERIFIED")&&latest.kind()==ActionChoice.Kind.REATTEMPT;
+        boolean previousNonTerminal=latest!=null&&latest.state().equals("VERIFIED")
+                &&Set.of(ActionChoice.Kind.ADDRESS,ActionChoice.Kind.PREPAID).contains(latest.kind());
+        boolean canOfferReattempt=brand!=null&&brand.allows(ActionChoice.Kind.REATTEMPT,row.language())
+                &&!row.reason().equals("CUSTOMER_REFUSED")&&!verifiedBooking&&(!alreadyRecorded||previousNonTerminal);
+        var detectedTopic=customer?CustomerConversation.topic(text):null;
+        var topic=input.kind()==ConversationPolicy.Kind.CLARIFY||input.kind()==ConversationPolicy.Kind.REDIRECT
+                ||detectedTopic==CustomerConversation.Topic.RESTRICTED_INFORMATION?detectedTopic:null;
+        // A conversational answer must never leave a withdrawn proposal eligible for confirmation.
+        if(customer&&!alreadyRecorded&&(input.kind()==ConversationPolicy.Kind.CLARIFY
+                ||input.kind()==ConversationPolicy.Kind.REDIRECT||input.kind()==ConversationPolicy.Kind.POLICY_LIMIT)
+                &&CustomerConversation.withdrawsSchedule(text,topic)){
+            if(current!=null&&current.value().kind()==ActionChoice.Kind.REATTEMPT){
+                int revision=store.invalidateChoice(row);
+                store.event(id,command,"MATERIAL_CHOICE_INVALIDATED",revision);
+                String guidance=canOfferReattempt?CustomerConversation.withdrawnSchedule(row.language()):
+                        CustomerConversation.scheduleNeedsDesk(row.language(),verifiedBooking);
+                return new Plan(null,new Reply("CLARIFY",revision,guidance));
+            }
+            if(proposedDay!=null){
+                store.proposedDay(row,participantScope,null,row.revision());
+                proposedDay=null;
+            }
+        }
         if(topic!=null){
             if(CustomerConversation.rememberable(topic))store.rememberFact(row,participantScope,topic);
-            String message=topic==CustomerConversation.Topic.FOLLOW_UP
-                    ?CustomerConversation.followUp(store.lastFact(row,participantScope),row.language())
-                    :CustomerConversation.answer(topic,text,row.language(),scheduling,proposedDay!=null);
+            String message=switch(topic){
+                case FOLLOW_UP -> CustomerConversation.followUp(store.lastFact(row,participantScope),row.language());
+                case STATUS,MISSED,AMBIGUOUS,FRUSTRATION -> canOfferReattempt
+                        ?CustomerConversation.answer(topic,text,row.language(),scheduling,proposedDay!=null)
+                        :CustomerConversation.scheduleNeedsDesk(row.language(),verifiedBooking);
+                default -> CustomerConversation.answer(topic,text,row.language(),scheduling,proposedDay!=null);
+            };
             store.event(id,command,"CUSTOMER_CONVERSATION",row.revision());
             return new Plan(null,new Reply("CONVERSATION",row.revision(),message));
         }
@@ -179,8 +207,8 @@ final class Reschedule {
                 store.language(row,input.language());
                 store.event(id,command,"LANGUAGE_SELECTED",row.revision());
                 var updated=store.find(id);
-                var latest=store.latest(id);
-                if(latest!=null&&RECORDED.contains(latest.state())) return new Plan(null,reply(updated,latest));
+                if(latest!=null&&RECORDED.contains(latest.state()))return new Plan(null,
+                        customer?new Reply(latest.state(),updated.revision(),null):reply(updated,latest));
                 return new Plan(null,new Reply(current==null?"OPEN":"RECAP",row.revision(),
                         current==null?(proposedDay!=null?CustomerConversation.requestWindow(proposedDay,updated.language()):opening(updated)):
                                 recap(updated,current,revealAddress,participantScope,customer)));
@@ -188,7 +216,6 @@ final class Reschedule {
             store.claim(row);store.event(id,command,"BRAND_LANGUAGE_HOLD",row.revision());
             return new Plan(null,new Reply("HUMAN_OWNER",row.revision(),null));
         }
-        var latest=store.latest(id);
         if(customer&&input.kind()==ConversationPolicy.Kind.CLARIFY&&CustomerConversation.referenceConfirmation(text)&&current!=null
                 &&(latest==null||latest.revision()<row.revision()||!RECORDED.contains(latest.state()))){
             store.event(id,command,"CONFIRMATION_GUIDANCE",row.revision());
@@ -221,11 +248,9 @@ final class Reschedule {
                 store.proposedDay(row,participantScope,null,row.revision());
             }
         }
-        boolean previousNonTerminal=latest!=null&&latest.state().equals("VERIFIED")
-                &&Set.of(ActionChoice.Kind.ADDRESS,ActionChoice.Kind.PREPAID).contains(latest.kind());
         boolean freshBooking=previousNonTerminal&&input.kind()==ConversationPolicy.Kind.PREFERENCE
                 &&input.choice().kind()==ActionChoice.Kind.REATTEMPT;
-        if(latest!=null&&latest.revision()==row.revision()&&RECORDED.contains(latest.state())&&!freshBooking) {
+        if(alreadyRecorded&&!freshBooking) {
             // A verified prior effect cannot be presented as success for a different instruction.
             boolean different=current!=null&&switch(input.kind()){
                 case PREFERENCE, CONFIRM_FIELDS -> !current.value().equals(input.choice());
@@ -236,6 +261,11 @@ final class Reschedule {
             if(different&&latest.state().equals("VERIFIED")){
                 store.claim(row);store.event(id,command,"CONFLICT_AFTER_VERIFIED_EFFECT",row.revision());
                 return new Plan(null,new Reply("HUMAN_OWNER",row.revision(),null));
+            }
+            if(customer&&latest.state().equals("VERIFIED")
+                    &&(input.kind()==ConversationPolicy.Kind.CLARIFY||input.kind()==ConversationPolicy.Kind.AFFIRM)){
+                store.event(id,command,"CUSTOMER_CONVERSATION",row.revision());
+                return new Plan(null,new Reply("CONVERSATION",row.revision(),CustomerConversation.previousActionUnchanged(row.language())));
             }
             store.event(id,command,"ACTION_ALREADY_RECORDED",row.revision());
             return new Plan(null,reply(row,latest));
@@ -306,9 +336,13 @@ final class Reschedule {
             }
         }
         store.event(id,command,"CLARIFY",row.revision());
-        return new Plan(null,new Reply("CLARIFY",row.revision(),current==null
-                ?NaturalConversation.guideMessage(text,row.reason(),row.language())
-                :recap(row,current,revealAddress,participantScope,customer)));
+        String detail;
+        if(current!=null)detail=recap(row,current,revealAddress,participantScope,customer);
+        else if(customer&&!canOfferReattempt&&(guided||input.kind()==ConversationPolicy.Kind.PREFERENCE
+                &&input.choice().kind()==ActionChoice.Kind.REATTEMPT))
+            detail=CustomerConversation.scheduleNeedsDesk(row.language(),verifiedBooking);
+        else detail=NaturalConversation.guideMessage(text,row.reason(),row.language());
+        return new Plan(null,new Reply("CLARIFY",row.revision(),detail));
     }
 
     private String recap(CaseStore.Case row,CaseStore.StoredChoice choice,boolean revealAddress,String scope,boolean customer) {

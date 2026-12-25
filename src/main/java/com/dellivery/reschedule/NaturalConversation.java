@@ -23,7 +23,7 @@ final class NaturalConversation {
     private static final Pattern LANDMARK_SUFFIX=Pattern.compile("(?iu)\\s+(?:ke paas|ke samne|ke saamne|के पास|के सामने|அருகில்|எதிரில்)$");
     private static final Pattern CITY_PREFIX=Pattern.compile("(?iu)^(?:city|शहर|நகரம்)\\s*[:=-]\\s*");
     private static final String UNCERTAINTY="or|either|maybe|not sure|will check|ask family|perhaps|शायद|या|पता नहीं|அல்லது|தெரியாது";
-    private static final String NEGATION="no|not|don't|dont|do not|never|cannot|can't|nahi|nahin|nhi|नहीं|नही|मत|இல்லை|வேண்டாம்|முடியாது";
+    private static final String NEGATION="no|not|don't|dont|do not|never|cannot|can't|won't|wont|nahi|nahin|nhi|नहीं|नही|मत|இல்லை|வேண்டாம்|முடியாது";
     private static final String PAYMENT_INTENT="prepaid|pay online|online pay|online payment|pay digitally|upi|ऑनलाइन भुगतान|ऑनलाइन पे|ऑनलाइन पैसे|ऑनलाइन भुगतान करना|ஆன்லைனில் செலுத்தலாமா|ஆன்லைனில் செலுத்த|ஆன்லைன் பணம்|இணையவழி பணம்|முன்பணம்";
     private static final String RETURN_DIRECTIVE="return it|return parcel|return the parcel|return this|return karo|return kar do|cancel order|cancel the order|cancel it|cancel this|cancel karo|cancel kar do|वापस भेज|वापस भेजें|रद्द करो|रद्द कर दो|रद्द कर दें|रद्द कर दीजिए|रद्द कीजिए|रद्द करें|कैंसल कर|ரத்து செய்|ரத்து செய்யுங்கள்|ரத்து செய்யவும்|திருப்பி அனுப்பு|திருப்பி அனுப்புங்கள்|திருப்பி அனுப்பவும்";
     private static final Pattern CLAUSES=Pattern.compile("[.!?।,;]+\\s*");
@@ -58,7 +58,16 @@ final class NaturalConversation {
     }
 
     static boolean policyLimit(String raw) {
-        return has(phrase(raw),"refund|discount|free delivery|रिफंड|छूट|मुफ्त डिलीवरी|பணத்தைத் திருப்பித் தரவும்|தள்ளுபடி|இலவச விநியோகம்");
+        // In Hindi, the inflected expression means something was missed. A separate request for a discount still applies.
+        String text=phrase(raw).replaceAll(boundary("छूट (?:गई|गयी|गया|गए|गये)")," ");
+        return has(text,"refund|discount|free delivery|रिफंड|छूट|मुफ्त डिलीवरी|பணத்தைத் திருப்பித் தரவும்|தள்ளுபடி|இலவச விநியோகம்");
+    }
+
+    static boolean requestsDesk(String raw) {
+        String text=phrase(raw).replaceFirst("[?？]+$","").strip();
+        return text.matches("(?:(?:can|could|may) i |i (?:want|need|would like) to |please )?(?:talk|speak) (?:to|with) (?:a |the |your )?(?:person|human|agent|support desk)(?: please)?")
+                ||text.matches("(?:please )?(?:put me through to|connect me with) (?:a |the |your )?(?:person|human|agent|support desk)(?: please)?")
+                ||text.matches("(?:mujhe )?(?:support desk|agent) se baat (?:karni hai|kara do)|मुझे (?:सहायता डेस्क|किसी व्यक्ति) से बात करनी है|உதவிக் குழுவுடன் பேச வேண்டும்");
     }
 
     static boolean deniedOrder(String raw) {
@@ -106,7 +115,7 @@ final class NaturalConversation {
 
     private static boolean declinesParcel(String text) {
         String s=phrase(text);
-        return has(s,"don't want|do not want|dont want|nahi chahiye|nahin chahiye|नहीं चाहिए|வேண்டாம்")
+        return has(s,"(?:don't|do not|dont) want(?! to(?![\\p{L}\\p{M}]))|(?:don't|do not|dont) want to (?:accept|receive|take|keep) (?:this|my|the) (?:parcel|package|order|shipment)|nahi chahiye|nahin chahiye|नहीं चाहिए|வேண்டாம்")
                 &&!has(s,"pay|payment|online|cash|prepaid|भुगतान|पैसे|பணம்|செலுத்த|contact|message|call|delivery slot|morning|afternoon|evening|subah|shaam|सुबह|शाम|காலை|மாலை");
     }
 

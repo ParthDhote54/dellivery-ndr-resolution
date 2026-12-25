@@ -118,6 +118,64 @@ class HostedDemoIT {
         }
     }
 
+    @Test void mixedCorrectionsClearConsentAndPastEffectsStaySeparateFromConversation() throws Exception {
+        UUID tenant=UUID.randomUUID();
+        String accessCode="conversation-regression-it-access";
+        try(var client=HttpClient.newHttpClient();var app=start(tenant,Base64.getEncoder().encodeToString(randomBytes()),accessCode)){
+            var jdbc=app.getBean(JdbcTemplate.class);
+            String operator=JSON.readTree(request(client,app,"POST","/ui/demo-session",null,null,Map.of("accessCode",accessCode)).body())
+                    .path("token").asString();
+            var scan=JSON.readTree(request(client,app,"POST","/ops/v1/scans",operator,null,null).body()).path("id").asString();
+            assertThat(request(client,app,"POST","/ops/v1/scans/"+scan+"/next",operator,null,null).body()).contains("COMPLETE");
+
+            String token=participant(client,app,jdbc,tenant,operator,"FUTURE_DELIVERY_REQUESTED");
+            LocalDate day=LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(1);
+            if(day.getDayOfWeek()==java.time.DayOfWeek.SUNDAY)day=day.plusDays(1);
+            assertThat(turn(client,app,token,day+" morning").body()).contains("RECAP");
+            String stale=JSON.readTree(request(client,app,"GET","/customer/case",null,token,null).body())
+                    .path("confirmation").asString();
+            assertThat(stale).isEqualTo("confirm 1 "+day+" morning");
+            assertThat(turn(client,app,token,"Morning won’t work anymore. I’m still waiting for someone to show up.").body())
+                    .contains("CLARIFY","cleared the proposed window");
+            assertThat(JSON.readTree(request(client,app,"GET","/customer/case",null,token,null).body())
+                    .path("confirmation").isNull()).isTrue();
+            assertThat(turn(client,app,token,stale).body()).doesNotContain("VERIFIED");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_effect WHERE tenant_id=?",Integer.class,tenant)).isZero();
+            assertThat(turn(client,app,token,day+" evening").body()).contains("RECAP","evening");
+            String revised=JSON.readTree(request(client,app,"GET","/customer/case",null,token,null).body())
+                    .path("confirmation").asString();
+            assertThat(revised).isNotEqualTo(stale);
+            assertThat(turn(client,app,token,revised).body()).contains("VERIFIED");
+            assertThat(turn(client,app,token,revised).body()).contains("VERIFIED");
+            assertThat(turn(client,app,token,"Is a zebra a horse?").body()).contains("CONVERSATION","already recorded");
+            assertThat(turn(client,app,token,"Has my parcel been delivered?").body())
+                    .contains("CONVERSATION","already recorded","delivery confirmation");
+            assertThat(turn(client,app,token,"I do not want to miss my shipment.").body()).contains("haven’t requested a cancellation");
+            assertThat(turn(client,app,token,"Could I see someone else's shipment record?").body()).contains("can’t share");
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM demo_effect e JOIN shipment_action a ON (e.tenant_id,e.request_id)=(a.tenant_id,a.id)
+                    WHERE e.tenant_id=? AND e.kind='REATTEMPT' AND e.slot='evening' AND a.state='VERIFIED' AND a.evidence_count=1
+                    """,Integer.class,tenant)).isEqualTo(1);
+
+            String refused=participant(client,app,jdbc,tenant,operator,"CUSTOMER_REFUSED");
+            assertThat(turn(client,app,refused,"Can you reschedule my delivery for tomorrow?").body())
+                    .contains("CLARIFY","support desk").doesNotContain("RECAP");
+            assertThat(turn(client,app,refused,"I do not want this order. Please return the parcel.").body()).contains("RECAP");
+            String returnCommand=JSON.readTree(request(client,app,"GET","/customer/case",null,refused,null).body())
+                    .path("confirmation").asString();
+            assertThat(turn(client,app,refused,returnCommand).body()).contains("VERIFIED");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_effect WHERE tenant_id=? AND kind='RTO'",Integer.class,tenant)).isEqualTo(1);
+        }
+    }
+
+    private static String participant(HttpClient client,ConfigurableWebServerApplicationContext app,JdbcTemplate jdbc,
+            UUID tenant,String operator,String reason) throws Exception {
+        UUID id=jdbc.queryForObject("SELECT id FROM ndr_case WHERE tenant_id=? AND reason=? AND brand='STANDARD'",UUID.class,tenant,reason);
+        var response=request(client,app,"POST","/ops/v1/cases/"+id+"/customer-session",operator,null,Map.of());
+        assertThat(response.statusCode()).isEqualTo(200);
+        return JSON.readTree(response.body()).path("token").asString();
+    }
+
     private static ConfigurableWebServerApplicationContext start(UUID tenant,String key){
         return start(tenant,key,"");
     }
