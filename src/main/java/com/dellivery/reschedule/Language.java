@@ -70,14 +70,17 @@ enum Language {
         };
     }
 
+    String windowLabel(SchedulingPolicy.Slot slot) {
+        return switch(slot) {
+            case MORNING -> text("morning","सुबह","subah","காலை");
+            case AFTERNOON -> text("afternoon","दोपहर","dopahar","மதியம்");
+            case EVENING -> text("evening","शाम","shaam","மாலை");
+        };
+    }
+
     String recap(ActionChoice choice, int revision, boolean revealAddress) {
         if (choice.kind()==ActionChoice.Kind.REATTEMPT) {
-            var slot=choice.schedule().slot();
-            String window=switch(slot) {
-                case MORNING -> text("morning","सुबह","subah","காலை");
-                case AFTERNOON -> text("afternoon","दोपहर","dopahar","மதியம்");
-                case EVENING -> text("evening","शाम","shaam","மாலை");
-            };
+            String window=windowLabel(choice.schedule().slot());
             if(this==EN) return choice.schedule().recap(revision);
             return text("Confirm","पुष्टि करें","Pakka karein","உறுதி செய்யவும்")+" "+revision+" · "+choice.schedule().date()+" · "+window;
         }
@@ -98,11 +101,7 @@ enum Language {
 
     String customerRecap(ActionChoice choice, boolean revealAddress) {
         if(choice.kind()==ActionChoice.Kind.REATTEMPT){
-            var slot=switch(choice.schedule().slot()){
-                case MORNING -> text("morning","सुबह","subah","காலை");
-                case AFTERNOON -> text("afternoon","दोपहर","dopahar","மதியம்");
-                case EVENING -> text("evening","शाम","shaam","மாலை");
-            };
+            var slot=windowLabel(choice.schedule().slot());
             var date=choice.schedule().date();
             return text("Please confirm: "+date+" in the "+slot+".",
                     "कृपया पुष्टि करें: "+date+", "+slot+"।",

@@ -7,19 +7,98 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.security.SecureRandom;
 import java.time.LocalDate;
+import java.time.Instant;
+import java.time.InstantSource;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.ConfigurableWebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class HostedDemoIT {
     private static final JsonMapper JSON=JsonMapper.builder().build();
+
+    @Test void simulatorEnforcesSameDayCutoffAtEffectCommitAndRetainsIdenticalRequest() {
+        UUID tenant=UUID.randomUUID();
+        var current=new AtomicReference<>(Instant.parse("2026-12-22T03:29:59Z"));
+        InstantSource clock=current::get;
+        var calendar=SchedulingPolicy.fromCutoffs(clock.withZone(ZoneOffset.UTC),"morning=09:00");
+        try(var app=start(tenant,Base64.getEncoder().encodeToString(randomBytes()))){
+            var jdbc=app.getBean(JdbcTemplate.class);
+            var runtime=app.getBean(HostedDemoConfiguration.Runtime.class);
+            var tms=new SyntheticDemoTms(jdbc,runtime.tx(),runtime.readTx(),tenant,calendar);
+            var choice=new SchedulingPolicy.Choice(LocalDate.parse("2026-12-22"),SchedulingPolicy.Slot.MORNING);
+            UUID first=UUID.randomUUID(),second=UUID.randomUUID();
+            tms.mutate("SYN-1",first,ActionChoice.Kind.REATTEMPT,choice.body());
+            current.set(Instant.parse("2026-12-22T03:30:00Z"));
+            tms.mutate("SYN-1",first,ActionChoice.Kind.REATTEMPT,choice.body());
+            assertThatThrownBy(()->tms.mutate("SYN-2",second,ActionChoice.Kind.REATTEMPT,choice.body()))
+                    .isInstanceOf(TmsPort.Failure.class);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_effect WHERE tenant_id=? AND kind='REATTEMPT'",
+                    Integer.class,tenant)).isEqualTo(1);
+        }
+    }
+
+    @Test void evaluatorRehearsalRequiresExplicitProfileAndKeepsAccessScopedToSyntheticFixtures() throws Exception {
+        UUID tenant=UUID.randomUUID();
+        String addressKey=Base64.getEncoder().encodeToString(randomBytes());
+        String judgeKey=Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes());
+        String path="/api/eval/conversations";
+        var payload=Map.of("awb","SYN-1","tms_api_key",judgeKey);
+        try(var client=HttpClient.newHttpClient();
+            var locked=start(tenant,addressKey,"",false,false,judgeKey)){
+            assertThat(request(client,locked,"POST",path,null,null,payload).statusCode()).isEqualTo(403);
+        }
+        try(var client=HttpClient.newHttpClient();var app=start(tenant,addressKey,"",false,true,judgeKey)){
+            var jdbc=app.getBean(JdbcTemplate.class);
+            var runtime=app.getBean(HostedDemoConfiguration.Runtime.class);
+            assertThat(request(client,app,"POST",path,null,null,Map.of("awb","SYN-1","tms_api_key","wrong")).statusCode()).isEqualTo(403);
+            assertThat(request(client,app,"POST",path,null,null,Map.of("awb","SYN-2","tms_api_key",judgeKey)).statusCode()).isEqualTo(403);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM ndr_case WHERE tenant_id=?",Integer.class,tenant)).isZero();
+            var response=request(client,app,"POST",path,null,null,payload);
+            assertThat(response.statusCode()).isEqualTo(200);
+            var start=JSON.readTree(response.body());
+            assertThat(start.propertyNames()).containsExactlyInAnyOrder("conversation_id","messages");
+            assertThat(start.path("messages").get(0).path("text").asString()).contains("விநியோகத்திற்கு");
+            String token=start.path("conversation_id").asString();
+            String turnPath=path+"/"+token+"/messages";
+            assertThat(request(client,app,"GET","/customer/case",null,token,null).statusCode()).isEqualTo(403);
+            UUID caseId=runtime.sessions().resolve(token,"EVALUATOR");
+            String customer=runtime.sessions().issue(caseId,"CUSTOMER");
+            assertThat(request(client,app,"POST",path+"/"+customer+"/messages",null,null,Map.of("text","stop")).statusCode()).isEqualTo(404);
+
+            var day=LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(1);
+            if(day.getDayOfWeek()==java.time.DayOfWeek.SUNDAY)day=day.plusDays(1);
+            var first=request(client,app,"POST",turnPath,null,null,Map.of("text",day+" மாலை"));
+            assertThat(first.statusCode()).isEqualTo(200);
+            assertThat(first.body()).contains(day.toString(),"மாலை");
+            for(int i=0;i<2;i++){
+                var confirmed=request(client,app,"POST",turnPath,null,null,Map.of("text","confirm 1 "+day+" evening"));
+                assertThat(confirmed.statusCode()).isEqualTo(200);
+                assertThat(JSON.readTree(confirmed.body()).propertyNames()).containsExactly("messages");
+            }
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM demo_effect e JOIN shipment_action a ON (e.tenant_id,e.request_id)=(a.tenant_id,a.id)
+                    WHERE e.tenant_id=? AND e.kind='REATTEMPT' AND e.slot='evening' AND a.state='VERIFIED' AND a.evidence_count=1
+                    """,Integer.class,tenant)).isEqualTo(1);
+            for(String text:java.util.List.of("STOP","confirm 1 "+day+" evening")){
+                var quiet=request(client,app,"POST",turnPath,null,null,Map.of("text",text));
+                assertThat(quiet.statusCode()).isEqualTo(200);
+                assertThat(JSON.readTree(quiet.body())).isEqualTo(JSON.readTree("{\"messages\":[]}"));
+            }
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_effect WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(1);
+            jdbc.update("UPDATE participant_session SET revoked=true WHERE token_hash=?",EvidenceDigest.sha256(token));
+            assertThat(request(client,app,"POST",turnPath,null,null,Map.of("text","hello")).statusCode()).isEqualTo(404);
+        }
+    }
 
     @Test void hostedSyntheticWorkflowUsesScopedRolesAndRetainsItsIndependentEffectsAcrossRestart() throws Exception {
         assertThat(System.getenv("DELLIVERY_DB_NAME")).isEqualTo("dellivery_it");
@@ -231,12 +310,20 @@ class HostedDemoIT {
         return start(tenant,key,accessCode,false);
     }
     private static ConfigurableWebServerApplicationContext start(UUID tenant,String key,String accessCode,boolean evalFixtures){
+        return start(tenant,key,accessCode,evalFixtures,false,"");
+    }
+    private static ConfigurableWebServerApplicationContext start(UUID tenant,String key,String accessCode,boolean evalFixtures,
+            boolean rehearsal,String judgeKey){
         return (ConfigurableWebServerApplicationContext)new SpringApplicationBuilder(DelliveryApplication.class)
-                .profiles("local","hosted-demo-test").run("--server.port=0","--spring.main.banner-mode=off",
+                .profiles(rehearsal?new String[]{"local","hosted-demo-test","hosted-evaluator-rehearsal"}
+                        :new String[]{"local","hosted-demo-test"}).run("--server.port=0","--spring.main.banner-mode=off",
                         "--dellivery.database.name=dellivery_slice_it","--dellivery.hosted.demo-enabled=true",
                         "--dellivery.hosted.demo-tenant="+tenant,"--dellivery.hosted.demo-address-key="+key,
                         "--dellivery.hosted.demo-access-code="+accessCode,
                         "--dellivery.hosted.demo-eval-fixtures="+evalFixtures,
+                        "--dellivery.hosted.evaluator-rehearsal-enabled="+!judgeKey.isEmpty(),
+                        "--dellivery.hosted.evaluator-rehearsal-key="+judgeKey,
+                        "--dellivery.hosted.evaluator-rehearsal-fixtures=SYN-1",
                         "--dellivery.hosted.llm.enabled=true","--dellivery.hosted.llm.api-key=invented-offline-sentinel");
     }
     private static byte[] randomBytes(){byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);return bytes;}

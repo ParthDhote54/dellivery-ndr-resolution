@@ -16,6 +16,10 @@ dellivery:
     demo-address-key: ${DELLIVERY_HOSTED_DEMO_ADDRESS_KEY:}
     demo-eval-fixtures: ${DELLIVERY_HOSTED_DEMO_EVAL_FIXTURES:false}
     demo-access-code: ${DELLIVERY_HOSTED_DEMO_ACCESS_CODE:}
+    synthetic-same-day-cutoffs: ${DELLIVERY_HOSTED_SYNTHETIC_SAME_DAY_CUTOFFS:}
+    evaluator-rehearsal-enabled: ${DELLIVERY_HOSTED_EVALUATOR_REHEARSAL_ENABLED:false}
+    evaluator-rehearsal-key: ${DELLIVERY_HOSTED_EVALUATOR_REHEARSAL_KEY:}
+    evaluator-rehearsal-fixtures: ${DELLIVERY_HOSTED_EVALUATOR_REHEARSAL_FIXTURES:}
     llm:
       enabled: ${DELLIVERY_HOSTED_LLM_ENABLED:false}
       api-key: ${DELLIVERY_HOSTED_LLM_KEY:}

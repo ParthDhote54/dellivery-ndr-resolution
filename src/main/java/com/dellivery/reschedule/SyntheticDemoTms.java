@@ -22,7 +22,11 @@ final class SyntheticDemoTms implements TmsPort {
     private final SchedulingPolicy schedule;
 
     SyntheticDemoTms(JdbcTemplate jdbc,TransactionTemplate tx,TransactionTemplate readTx,UUID tenant,Clock clock){
-        this.jdbc=jdbc;this.tx=tx;this.readTx=readTx;this.tenant=tenant;this.schedule=new SchedulingPolicy(clock);
+        this(jdbc,tx,readTx,tenant,new SchedulingPolicy(clock));
+    }
+
+    SyntheticDemoTms(JdbcTemplate jdbc,TransactionTemplate tx,TransactionTemplate readTx,UUID tenant,SchedulingPolicy schedule){
+        this.jdbc=jdbc;this.tx=tx;this.readTx=readTx;this.tenant=tenant;this.schedule=schedule;
     }
 
     void initialize() {
@@ -140,6 +144,7 @@ final class SyntheticDemoTms implements TmsPort {
                 return;
             }
             if(row.getFirst())throw rejected();
+            if(kind==ActionChoice.Kind.REATTEMPT&&!schedule.allowed(choice.schedule()))throw rejected();
             if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM demo_effect WHERE tenant_id=? AND awb=? AND kind=?)",
                     Boolean.class,tenant,awb,kind.name())))throw rejected();
             LocalDate date=choice.schedule()==null?null:choice.schedule().date();
@@ -164,9 +169,7 @@ final class SyntheticDemoTms implements TmsPort {
                     var input=JSON.readTree(body);
                     var date=LocalDate.parse(input.path("date").asString());
                     var slot=SchedulingPolicy.Slot.valueOf(input.path("slot").asString().toUpperCase(Locale.ROOT));
-                    var value=new SchedulingPolicy.Choice(date,slot);
-                    if(!schedule.allowed(value))throw rejected();
-                    yield ActionChoice.scheduling(value);
+                    yield ActionChoice.scheduling(new SchedulingPolicy.Choice(date,slot));
                 }
                 case ADDRESS -> {
                     var address=JSON.readValue(body,ActionChoice.Address.class);

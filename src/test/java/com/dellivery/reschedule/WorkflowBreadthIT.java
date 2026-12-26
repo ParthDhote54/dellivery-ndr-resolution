@@ -148,6 +148,9 @@ class WorkflowBreadthIT {
     @Test void exactEvaluatorAndCustomerScope() throws Exception {
         try(var fake=new ScriptedTms(0);var http=HttpClient.newHttpClient()){
             fake.add("SYN-91",1,UUID.randomUUID(),"FUTURE_DELIVERY_REQUESTED","STANDARD","TA");
+            fake.add("SYN-92",1,UUID.randomUUID(),"FUTURE_DELIVERY_REQUESTED","STANDARD","EN");
+            fake.add("SYN-93",1,UUID.randomUUID(),"FUTURE_DELIVERY_REQUESTED","STANDARD","HI");
+            fake.add("SYN-94",1,UUID.randomUUID(),"FUTURE_DELIVERY_REQUESTED","STANDARD","HINGLISH");
             UUID tenant=UUID.randomUUID();String grant=UUID.randomUUID().toString();
             try(var app=(ConfigurableWebServerApplicationContext)new SpringApplicationBuilder(DelliveryApplication.class)
                     .profiles("local").run("--server.port=0","--dellivery.database.name=dellivery_slice_it",
@@ -157,10 +160,19 @@ class WorkflowBreadthIT {
                 int port=app.getWebServer().getPort();
                 var wrong=post(http,port,"/api/eval/conversations","",null,java.util.Map.of("awb","SYN-91","tms_api_key","invalid"));
                 assertThat(wrong.statusCode()).isEqualTo(403);
+                assertThat(wrong.body()).doesNotContain(fake.key());
+                assertThat(fake.reads.get()).isZero();
+                assertThat(fake.posts.get()).isZero();
+                var malformed=post(http,port,"/api/eval/conversations","",null,java.util.Map.of("awb","wrong-format","tms_api_key",fake.key()));
+                assertThat(malformed.statusCode()).isEqualTo(403);
+                assertThat(fake.reads.get()).isZero();
                 var start=post(http,port,"/api/eval/conversations","",null,java.util.Map.of("awb","SYN-91","tms_api_key",fake.key()));
                 assertThat(start.statusCode()).isEqualTo(200);
                 var data=JSON.readTree(start.body());assertThat(data.size()).isEqualTo(2);
                 String ref=data.path("conversation_id").asString();assertThat(ref).hasSize(43);
+                assertThat(data.path("messages").size()).isEqualTo(1);
+                assertThat(data.path("messages").get(0).size()).isEqualTo(1);
+                assertThat(start.body()).doesNotContain(fake.key());
                 assertThat(data.path("messages").get(0).path("text").asString()).contains("விநியோக");
                 var repeated=post(http,port,"/api/eval/conversations","",null,java.util.Map.of("awb","SYN-91","tms_api_key",fake.key()));
                 assertThat(repeated.statusCode()).isEqualTo(200);
@@ -175,6 +187,9 @@ class WorkflowBreadthIT {
                 assertThat(post(http,port,"/api/eval/conversations/"+participant+"/messages","",null,
                         java.util.Map.of("text","yes")).statusCode()).isEqualTo(404);
                 String path="/api/eval/conversations/"+ref+"/messages";
+                int beforeInvalidTurn=fake.reads.get();
+                assertThat(post(http,port,path,"",null,java.util.Map.of("text","x".repeat(501))).statusCode()).isEqualTo(400);
+                assertThat(fake.reads.get()).isEqualTo(beforeInvalidTurn);
                 var day=LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(1);
                 if(day.getDayOfWeek()==java.time.DayOfWeek.SUNDAY)day=day.plusDays(1);
                 assertThat(post(http,port,path,"",null,java.util.Map.of("text",day+" morning")).statusCode()).isEqualTo(200);
@@ -183,13 +198,31 @@ class WorkflowBreadthIT {
                 assertThat(post(http,port,path,"",null,java.util.Map.of("text","confirm 1 "+day+" morning")).statusCode()).isEqualTo(200);
                 var confirm=post(http,port,path,"",null,java.util.Map.of("text","confirm 2 "+day+" evening"));
                 assertThat(confirm.statusCode()).isEqualTo(200);
-                assertThat(JSON.readTree(confirm.body()).size()).isEqualTo(1);
+                var confirmed=JSON.readTree(confirm.body());
+                assertThat(confirmed.size()).isEqualTo(1);
+                assertThat(confirmed.path("messages").size()).isEqualTo(1);
+                assertThat(confirmed.path("messages").get(0).size()).isEqualTo(1);
+                assertThat(confirmed.path("messages").get(0).path("text").asString()).contains("பதிவு");
                 assertThat(fake.independentHistory("SYN-91")).singleElement().satisfies(e->assertThat(e.slot()).isEqualTo("evening"));
                 assertThat(post(http,port,path,"",null,java.util.Map.of("text","confirm 2 "+day+" evening")).statusCode()).isEqualTo(200);
                 assertThat(fake.posts.get()).isEqualTo(1);
                 assertThat(post(http,port,path,"",null,java.util.Map.of("text","STOP")).body()).isEqualTo("{\"messages\":[]}");
+                var afterStop=post(http,port,path,"",null,java.util.Map.of("text","confirm 2 "+day+" evening"));
+                assertThat(afterStop.statusCode()).isEqualTo(200);
+                assertThat(afterStop.body()).isEqualTo("{\"messages\":[]}");
+                assertThat(fake.posts.get()).isEqualTo(1);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM opt_out_obligation WHERE tenant_id=? AND state='PENDING'",Integer.class,tenant))
+                        .isEqualTo(1);
                 jdbc.update("UPDATE participant_session SET expires_at=clock_timestamp()-interval '1 second' WHERE tenant_id=?",tenant);
                 assertThat(post(http,port,path,"",null,java.util.Map.of("text","yes")).statusCode()).isEqualTo(404);
+                var openings=java.util.Map.of("SYN-92","Choose an available day","SYN-93","उपलब्ध तारीख","SYN-94","available date aur time");
+                for(var fixture:openings.entrySet()){
+                    var localized=post(http,port,"/api/eval/conversations","",null,
+                            java.util.Map.of("awb",fixture.getKey(),"tms_api_key",fake.key()));
+                    assertThat(localized.statusCode()).isEqualTo(200);
+                    assertThat(JSON.readTree(localized.body()).path("messages").get(0).path("text").asString()).contains(fixture.getValue());
+                }
+                assertThat(fake.posts.get()).isEqualTo(1);
             }
         }
     }

@@ -230,13 +230,14 @@ final class Reschedule {
                 if(latest!=null&&RECORDED.contains(latest.state()))return new Plan(null,
                         customer?new Reply(latest.state(),updated.revision(),null):reply(updated,latest));
                 return new Plan(null,new Reply(current==null?"OPEN":"RECAP",row.revision(),
-                        current==null?(proposedDay!=null?CustomerConversation.requestWindow(proposedDay,updated.language()):opening(updated)):
+                        current==null?(proposedDay!=null?CustomerConversation.requestWindow(proposedDay,updated.language(),scheduling.availableSlots(proposedDay)):opening(updated)):
                                 recap(updated,current,revealAddress,participantScope,customer)));
             }
             store.claim(row);store.event(id,command,"BRAND_LANGUAGE_HOLD",row.revision());
             return new Plan(null,new Reply("HUMAN_OWNER",row.revision(),null));
         }
         if(customer&&input.kind()==ConversationPolicy.Kind.CLARIFY&&CustomerConversation.referenceConfirmation(text)&&current!=null
+                &&policy.valid(current.value(),row.reason())
                 &&(latest==null||latest.revision()<row.revision()||!RECORDED.contains(latest.state()))){
             store.event(id,command,"CONFIRMATION_GUIDANCE",row.revision());
             return new Plan(null,new Reply("RECAP",row.revision(),CustomerConversation.confirmPrompt(row.language())));
@@ -253,11 +254,11 @@ final class Reschedule {
             var requested=CustomerConversation.requestedDay(text,scheduling);
             if(requested!=null){
                 int revision=current==null?row.revision():store.invalidateChoice(row);
-                boolean available=scheduling.allowedDate(requested)&&brand!=null&&brand.allows(ActionChoice.Kind.REATTEMPT,row.language());
+                var slots=brand!=null&&brand.allows(ActionChoice.Kind.REATTEMPT,row.language())?scheduling.availableSlots(requested):List.<SchedulingPolicy.Slot>of();
+                boolean available=!slots.isEmpty();
                 store.proposedDay(row,participantScope,available?requested:null,revision);
                 store.event(id,command,"SCHEDULE_DAY_GUIDANCE",revision);
-                String message=available?CustomerConversation.requestWindow(requested,row.language())
-                        :CustomerConversation.unavailableDay(row.language());
+                String message=CustomerConversation.requestWindow(requested,row.language(),slots);
                 return new Plan(null,new Reply("CLARIFY",revision,message));
             }
             if(current==null&&proposedDay!=null&&scheduling.allowedDate(proposedDay)
@@ -324,6 +325,14 @@ final class Reschedule {
             return new Plan(null,new Reply("RECAP",revision,customer?row.language().customerRecap(input.choice(),true):
                     row.language().recap(input.choice(),revision,revealAddress)));
         }
+        if(input.kind()==ConversationPolicy.Kind.PREFERENCE&&input.choice().kind()==ActionChoice.Kind.REATTEMPT
+                &&!scheduling.allowed(input.choice().schedule())) {
+            var date=input.choice().schedule().date();
+            if(customer)store.proposedDay(row,participantScope,scheduling.allowedDate(date)?date:null,row.revision());
+            store.event(id,command,"WINDOW_UNAVAILABLE",row.revision());
+            var slots=brand!=null&&brand.allows(ActionChoice.Kind.REATTEMPT,row.language())?scheduling.availableSlots(date):List.<SchedulingPolicy.Slot>of();
+            return new Plan(null,new Reply("CLARIFY",row.revision(),CustomerConversation.requestWindow(date,row.language(),slots)));
+        }
         // A bare affirmative may bind only the first, immediately outstanding exact recap.
         // A correction or intervening turn requires explicit current fields or the revision command.
         boolean explicit=current!=null&&((input.kind()==ConversationPolicy.Kind.CONFIRM&&current.value().command(row.revision()).equals(input.command())
@@ -366,6 +375,9 @@ final class Reschedule {
     }
 
     private String recap(CaseStore.Case row,CaseStore.StoredChoice choice,boolean revealAddress,String scope,boolean customer) {
+        if(choice.value().kind()==ActionChoice.Kind.REATTEMPT&&!scheduling.allowed(choice.value().schedule()))
+            return CustomerConversation.requestWindow(choice.value().schedule().date(),row.language(),
+                    scheduling.availableSlots(choice.value().schedule().date()));
         if(customer)return row.language().customerRecap(choice.value(),store.validRecapScope(row,scope));
         return row.language().recap(choice.value(),row.revision(),revealAddress);
     }
@@ -516,7 +528,8 @@ final class Reschedule {
             if(!store.sessionActive(row,participantScope))throw new Missing();
             var current=store.choice(row);
             boolean ownsRecap=participantScope==null||store.validRecapScope(row,participantScope);
-            String confirmation=canAutomate(row)&&current!=null&&ownsRecap&&(latest==null||latest.revision()<row.revision()||!RECORDED.contains(latest.state()))
+            String confirmation=canAutomate(row)&&current!=null&&ownsRecap&&policy.valid(current.value(),row.reason())
+                    &&(latest==null||latest.revision()<row.revision()||!RECORDED.contains(latest.state()))
                     ?current.value().command(row.revision()):null;
             var events=store.timeline(id);
             var last=events.isEmpty()?null:events.getFirst();
@@ -525,10 +538,14 @@ final class Reschedule {
                     canAutomate(row)&&row.openedAt()!=null&&row.repliedAt()==null?opening(row):null;
             if(opening==null&&participantScope!=null&&canAutomate(row)&&current==null){
                 var day=store.proposedDay(row,participantScope);
-                if(day!=null&&scheduling.allowedDate(day))opening=CustomerConversation.requestWindow(day,row.language());
+                if(day!=null)opening=CustomerConversation.requestWindow(day,row.language(),scheduling.availableSlots(day));
             }
             return new Customer(reply(row,latest),row.language().name(),opening,confirmation,humanMessage?last.sequence():null);
         });
+    }
+
+    String evaluatorFixture(UUID id) {
+        return store.find(id).awb();
     }
 
     View view(UUID id) {
@@ -548,7 +565,8 @@ final class Reschedule {
         if(!canAutomate(row))return new Reply(row.epoch()>0?"HUMAN_OWNER":"PROTECTED_HOLD",row.revision(),null);
         if(row.revision()>0&&(action==null||action.revision()<row.revision())){
             var current=store.choice(row);
-            if(current!=null)return new Reply("RECAP",row.revision(),row.language().recap(current.value(),row.revision(),false));
+            if(current!=null&&policy.valid(current.value(),row.reason()))
+                return new Reply("RECAP",row.revision(),row.language().recap(current.value(),row.revision(),false));
         }
         if(action==null)return new Reply("OPEN",row.revision(),opening(row));
         String message=action.state().equals("VERIFIED")?row.language().verified(action.kind()):null;

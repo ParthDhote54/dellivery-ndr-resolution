@@ -3,9 +3,15 @@ package com.dellivery.reschedule;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.EnumMap;
 import java.util.regex.Pattern;
 
 final class SchedulingPolicy {
@@ -30,9 +36,30 @@ final class SchedulingPolicy {
     private static final Pattern PREFERENCE = Pattern.compile("(?:(day after tomorrow|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\\d{4}-\\d{2}-\\d{2}) )?(morning|afternoon|evening)");
     private static final Input CLARIFY = new Input(Kind.CLARIFY, null, 0);
     private final Clock clock;
+    private final Map<Slot, LocalTime> cutoffs;
 
     SchedulingPolicy(Clock clock) {
+        this(clock, Map.of());
+    }
+
+    SchedulingPolicy(Clock clock, Map<Slot, LocalTime> cutoffs) {
         this.clock = clock;
+        this.cutoffs = Map.copyOf(cutoffs);
+    }
+
+    static SchedulingPolicy fromCutoffs(Clock clock, String configured) {
+        var cutoffs = new EnumMap<Slot, LocalTime>(Slot.class);
+        if (!configured.isBlank()) {
+            for (String item : configured.split(",", -1)) {
+                String[] pair = item.strip().split("=", -1);
+                if (pair.length != 2 || !pair[1].matches("(?:[01][0-9]|2[0-3]):[0-5][0-9]"))
+                    throw new IllegalArgumentException("Expected same-day cutoff: slot=HH:mm IST");
+                var slot = slot(pair[0]);
+                if (cutoffs.putIfAbsent(slot, LocalTime.parse(pair[1])) != null)
+                    throw new IllegalArgumentException("Duplicate same-day slot cutoff");
+            }
+        }
+        return new SchedulingPolicy(clock, cutoffs);
     }
 
     Input parse(String input, Choice current) {
@@ -64,13 +91,26 @@ final class SchedulingPolicy {
     }
 
     boolean allowed(Choice choice) {
-        return allowedDate(choice.date());
+        return eligible(choice.date(), choice.slot(), ZonedDateTime.now(clock.withZone(IST)));
     }
 
     boolean allowedDate(LocalDate date) {
-        LocalDate today = today();
-        // Same-day has no confirmed courier cutoff in this slice.
-        return date.isAfter(today) && !date.isAfter(today.plusDays(3)) && date.getDayOfWeek() != DayOfWeek.SUNDAY;
+        return !availableSlots(date).isEmpty();
+    }
+
+    List<Slot> availableSlots(LocalDate date) {
+        var now = ZonedDateTime.now(clock.withZone(IST));
+        return Arrays.stream(Slot.values()).filter(slot -> eligible(date, slot, now)).toList();
+    }
+
+    private boolean eligible(LocalDate date, Slot slot, ZonedDateTime now) {
+        var today = now.toLocalDate();
+        if (date.isBefore(today) || date.isAfter(today.plusDays(3)) || date.getDayOfWeek() == DayOfWeek.SUNDAY)
+            return false;
+        if (date.isAfter(today)) return true;
+        // An absent cutoff never grants same-day authority. The cutoff instant itself is closed.
+        var cutoff = cutoffs.get(slot);
+        return cutoff != null && now.toLocalTime().isBefore(cutoff);
     }
 
     LocalDate date(String day) {

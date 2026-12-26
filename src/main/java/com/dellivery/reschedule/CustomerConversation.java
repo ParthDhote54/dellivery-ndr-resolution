@@ -2,6 +2,8 @@ package com.dellivery.reschedule;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.List;
+import java.util.stream.Collectors;
 import java.util.regex.Pattern;
 
 /** Customer-channel interpretation. These turns never provide consent or claim a remote effect. */
@@ -10,7 +12,7 @@ final class CustomerConversation {
         STATUS, RECORDED_INSTRUCTION, DELIVERY_RECEIPT, PAYMENT_RECEIPT,
         MISSED, FRUSTRATION, PRIVACY, RESTRICTED_INFORMATION, KEEP_ORDER, AMBIGUOUS, OFF_TOPIC, ARITHMETIC, FOLLOW_UP }
 
-    private static final String DAYS="day after tomorrow|tomorrow|today|parso|परसों|நாளை மறுநாள்|நாளை|இன்று|monday|tuesday|wednesday|thursday|friday|saturday|sunday|[0-9]{4}-[0-9]{2}-[0-9]{2}";
+    private static final String DAYS="day after tomorrow|tomorrow|today|aaj|आज|parso|परसों|நாளை மறுநாள்|நாளை|இன்று|monday|tuesday|wednesday|thursday|friday|saturday|sunday|[0-9]{4}-[0-9]{2}-[0-9]{2}";
     private static final Pattern DAY=Pattern.compile("(?<![\\p{L}\\p{M}\\p{N}])(?:"+DAYS+")(?![\\p{L}\\p{M}\\p{N}])");
     private static final Pattern PARTIAL_DAY=Pattern.compile("(?iu)^(?:(?:please )?(?:can you |could you |would you |please )?(?:deliver|come|send)(?: my parcel| the parcel| it)?(?: on| for)? +)?("+DAYS+")(?:(?: works(?: for me)?| is better| please| ko bhej dijiye| ko bhejna| को भेजिए| அனுப்புங்கள்))?$");
     private static final Pattern ARITHMETIC=Pattern.compile("^(?:(?:what is|calculate|कितना है|எவ்வளவு) )?([0-9]{1,3})\\s*([+×*−-]|plus|minus|times|multiplied by)\\s*([0-9]{1,3})[?？]?$");
@@ -93,7 +95,12 @@ final class CustomerConversation {
             if(corrected.find()){day=corrected.group();if(corrected.find())return null;}
         }
         if(day==null)return null;
-        day=switch(day){case "parso","परसों","நாளை மறுநாள்" -> "day after tomorrow";case "நாளை" -> "tomorrow";case "இன்று" -> "today";default -> day;};
+        day=switch(day){
+            case "parso","परसों","நாளை மறுநாள்" -> "day after tomorrow";
+            case "நாளை" -> "tomorrow";
+            case "aaj","आज","இன்று" -> "today";
+            default -> day;
+        };
         try{return scheduling.date(day);}catch(DateTimeParseException invalid){return null;}
     }
 
@@ -149,7 +156,15 @@ final class CustomerConversation {
         return requestedDay(text.replaceFirst("^(?:same time|same window|same slot|usi time|उसी समय|அதே நேரம்) (?:on |for )?",""),scheduling);
     }
 
-    static String requestWindow(LocalDate date,Language l) {
+    static String requestWindow(LocalDate date,Language l,List<SchedulingPolicy.Slot> slots) {
+        if(slots.isEmpty())return unavailableDay(l);
+        if(slots.size()<SchedulingPolicy.Slot.values().length){
+            String available=slots.stream().map(l::windowLabel).collect(Collectors.joining(", "));
+            return l.text("Available windows for "+date+" are "+available+". Which works for you?",
+                    date+" को उपलब्ध समय "+available+" हैं। कौन-सा ठीक रहेगा?",
+                    date+" ke liye available slots "+available+" hain. Kaunsa theek rahega?",
+                    date+" அன்று கிடைக்கும் நேரம் "+available+". எது வசதியாக இருக்கும்?");
+        }
         return l.text("For "+date+", would morning, afternoon or evening work for you?",
                 date+" को सुबह, दोपहर या शाम में से कौन-सा समय ठीक रहेगा?",
                 date+" ke liye subah, dopahar ya shaam — kaunsa time theek rahega?",

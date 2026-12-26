@@ -9,6 +9,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -83,9 +84,11 @@ final class OfficialSandboxReads implements AutoCloseable {
     }
     Shipment shipment(Seed seed) {
         if(seed==null||!seed.awb().matches("[A-Za-z0-9_-]{1,80}"))throw malformed();
-        var root=get("/v1/shipments/"+seed.awb());
+        return shipmentResponse(seed.awb(),get("/v1/shipments/"+seed.awb()));
+    }
+    static Shipment shipmentResponse(String expectedAwb,JsonNode root) {
         String status=root.path("status").asString("");
-        if(!seed.awb().equals(root.path("awb").asString())||!status.matches("[A-Za-z_ -]{1,45}")
+        if(!expectedAwb.equals(root.path("awb").asString())||!status.matches("[A-Za-z_ -]{1,45}")
                 ||!root.path("timeline").isArray())throw malformed();
         boolean correlation=false;
         var fields=new java.util.TreeSet<String>();
@@ -102,14 +105,32 @@ final class OfficialSandboxReads implements AutoCloseable {
     }
     Pin pin(String pin) {
         if(pin==null||!pin.matches("[0-9]{6}"))throw malformed();
-        var root=get("/v1/pincodes/"+pin);
+        return pinResponse(pin,get("/v1/pincodes/"+pin));
+    }
+    static Pin pinResponse(String pin,JsonNode root) {
         if(!pin.equals(root.path("pincode").asString())||!root.path("valid").isBoolean()||!root.path("serviceable").isBoolean())
             throw malformed();
         return new Pin(root.path("valid").asBoolean(),root.path("serviceable").asBoolean());
     }
+    private HttpRequest.Builder request(String path) {
+        return HttpRequest.newBuilder(BASE.resolve(path)).timeout(Duration.ofSeconds(6))
+                .header("Authorization","Bearer "+key).header("Accept","application/json");
+    }
+
+    /**
+     * Offline request preparation for documented routes. This class only sends GETs.
+     * The caller must eventually supply the already-persisted intent ID and choice.
+     */
+    HttpRequest prepareMutation(String awb,UUID intent,ActionChoice choice) {
+        if(awb==null||!awb.matches("[A-Za-z0-9_-]{1,80}")||intent==null||choice==null)throw malformed();
+        return request("/v1/shipments/"+awb+"/"+choice.kind().path)
+                .header("Content-Type","application/json")
+                .header("Idempotency-Key",intent.toString())
+                .POST(HttpRequest.BodyPublishers.ofString(choice.body())).build();
+    }
+
     private JsonNode get(String path) {
-        var request=HttpRequest.newBuilder(BASE.resolve(path)).timeout(Duration.ofSeconds(6))
-                .header("Authorization","Bearer "+key).header("Accept","application/json").GET().build();
+        var request=request(path).GET().build();
         var pending=client.sendAsync(request,ignored->new HttpTms.BoundedBody());
         HttpResponse<byte[]> response;
         try{response=pending.get(6,TimeUnit.SECONDS);}

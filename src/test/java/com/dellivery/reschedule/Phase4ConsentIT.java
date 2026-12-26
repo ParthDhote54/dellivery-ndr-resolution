@@ -3,6 +3,7 @@ package com.dellivery.reschedule;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
@@ -10,6 +11,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -32,6 +34,32 @@ class Phase4ConsentIT {
                 +"/dellivery_slice_it?connectTimeout=2&socketTimeout=5","dellivery",System.getenv("DELLIVERY_DB_PASSWORD"));
         Flyway.configure().dataSource(source).cleanDisabled(true).load().migrate();
         jdbc=new JdbcTemplate(source);
+    }
+
+    @Test void sameDayCutoffInvalidatesConfirmationAndCorrectionRequiresFreshConsent() throws Exception {
+        var time=new AtomicReference<>(Instant.parse("2026-12-22T03:29:59Z"));
+        InstantSource source=time::get;
+        Clock clock=source.withZone(ZoneOffset.UTC);
+        var calendar=SchedulingPolicy.fromCutoffs(clock,"morning=09:00,evening=17:00");
+        try(var f=new Fixture("FUTURE_DELIVERY_REQUESTED",null,"EN",false,calendar)){
+            String scope=EvidenceDigest.sha256(f.token);
+            assertThat(f.workflow.customerTurn(f.id,UUID.randomUUID(),"today morning",scope).status()).isEqualTo("RECAP");
+            String original=f.workflow.customer(f.id,scope).confirmation();
+            assertThat(original).isEqualTo("confirm 1 2026-12-22 morning");
+            time.set(Instant.parse("2026-12-22T03:30:00Z"));
+            assertThat(f.workflow.customer(f.id,scope).confirmation()).isNull();
+            assertThat(f.workflow.customerTurn(f.id,UUID.randomUUID(),original,scope).message())
+                    .contains("evening").doesNotContain("morning");
+            assertThat(f.workflow.view(f.id).actionState()).isNull();
+            assertThat(f.workflow.customerTurn(f.id,UUID.randomUUID(),"tomorrow evening",scope).status()).isEqualTo("RECAP");
+            assertThat(f.workflow.customerTurn(f.id,UUID.randomUUID(),original,scope).status()).isNotEqualTo("VERIFIED");
+            assertThat(f.workflow.view(f.id).actionState()).isNull();
+            String corrected=f.workflow.customer(f.id,scope).confirmation();
+            assertThat(corrected).isEqualTo("confirm 2 2026-12-23 evening");
+            assertThat(f.workflow.customerTurn(f.id,UUID.randomUUID(),corrected,scope).status()).isEqualTo("VERIFIED");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM shipment_action WHERE tenant_id=? AND state='VERIFIED' AND evidence_count=1",
+                    Integer.class,f.tenant)).isEqualTo(1);
+        }
     }
 
     @Test void immediateScopedAffirmativeAndForeignReferenceStayDistinct() throws Exception {
@@ -313,6 +341,9 @@ class Phase4ConsentIT {
             this(reason,city,"EN",false);
         }
         Fixture(String reason,String city,String language,boolean sibling) throws Exception {
+            this(reason,city,language,sibling,new SchedulingPolicy(CLOCK));
+        }
+        Fixture(String reason,String city,String language,boolean sibling,SchedulingPolicy calendar) throws Exception {
             fake=new ScriptedTms(0);UUID contact=UUID.randomUUID();
             fake.add("SYN-91",1,contact,reason,"STANDARD",language,city);
             if(sibling)fake.add("SYN-92",1,contact,reason,"RESTRICTED",language,city);
@@ -325,7 +356,7 @@ class Phase4ConsentIT {
             store=new CaseStore(jdbc,tenant,protection);
             var intake=new Intake(jdbc,tx,client,budget,tenant,protection);
             assertThat(intake.step(intake.start().id()).state()).isEqualTo("COMPLETE");
-            id=store.findByAwb("SYN-91");workflow=new Reschedule(tx,store,new SchedulingPolicy(CLOCK),client,budget);
+            id=store.findByAwb("SYN-91");workflow=new Reschedule(tx,store,calendar,client,budget);
             sessions=new ParticipantSessions(jdbc,tenant);token=sessions.issue(id,"CUSTOMER");
             optOut=new OptOutSync(jdbc,tx,tenant,store,budget,client);
         }

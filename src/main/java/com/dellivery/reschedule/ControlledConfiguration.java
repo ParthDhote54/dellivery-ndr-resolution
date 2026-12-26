@@ -104,6 +104,10 @@ class ControlledConfiguration {
     @Order(3)
     @ConditionalOnProperty(name="dellivery.controlled.evaluator-enabled",havingValue="true")
     SecurityFilterChain evaluatorCommands(HttpSecurity http) {
+        return evaluatorFilter(http);
+    }
+
+    static SecurityFilterChain evaluatorFilter(HttpSecurity http) {
         return stateless(http.securityMatcher(PathPatternRequestMatcher.withDefaults().matcher("/api/eval/**"))
                 .authorizeHttpRequests(access->access.anyRequest().access((auth,context)->{
                     var request=context.getRequest();
