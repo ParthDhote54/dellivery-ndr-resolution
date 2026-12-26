@@ -61,18 +61,21 @@ class ControlledRescheduleIT {
             for (int page = 1; page <= 40; page++) {
                 if (page == 17) {
                     fixture.fake.failedReads.set(2);
-                    UUID id = scan.id();
-                    assertThatThrownBy(() -> fixture.intake.step(id)).isInstanceOf(TmsPort.Failure.class);
+                    var interrupted = scan;
+                    assertThatThrownBy(() -> stepAfterBudgetDeferral(fixture, interrupted)).isInstanceOf(TmsPort.Failure.class);
                     assertThat(fixture.intake.start().nextPage()).isEqualTo(17);
                     assertThat(countCases(fixture)).isEqualTo(800);
                 }
-                scan = fixture.intake.step(scan.id());
+                scan = stepAfterBudgetDeferral(fixture, scan);
             }
             assertThat(scan.state()).isEqualTo("COMPLETE");
             assertThat(scan.seen()).isEqualTo(2000);
             assertThat(countCases(fixture)).isEqualTo(2000);
             assertThat(fixture.fake.reads.get()).isEqualTo(42);
-            assertThat(fixture.scanAll().seen()).isEqualTo(2000);
+            var replay = fixture.intake.start();
+            for (int page = 1; page <= 40; page++) replay = stepAfterBudgetDeferral(fixture, replay);
+            assertThat(replay.state()).isEqualTo("COMPLETE");
+            assertThat(replay.seen()).isEqualTo(2000);
             assertThat(countCases(fixture)).isEqualTo(2000);
             assertThat(fixture.fake.reads.get()).isEqualTo(82);
             assertThat(fixture.fake.posts.get()).isZero();
@@ -80,6 +83,23 @@ class ControlledRescheduleIT {
                 assertThat(fixture.fake.wireStarts.get(i) - fixture.fake.wireStarts.get(i - 24))
                         .as("time between first and twenty-fifth starts in each run of wire starts")
                         .isGreaterThanOrEqualTo(TimeUnit.SECONDS.toNanos(60));
+            }
+        }
+    }
+
+    private static Intake.Scan stepAfterBudgetDeferral(Fixture fixture,Intake.Scan scan) throws InterruptedException {
+        int wireReads=fixture.fake.reads.get();
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(20);
+        while(true){
+            try{return fixture.intake.step(scan.id());}
+            catch(PostgresBudget.Busy deferred){
+                assertThat(fixture.fake.reads.get()).isEqualTo(wireReads);
+                var pending=fixture.intake.start();
+                assertThat(pending.id()).isEqualTo(scan.id());
+                assertThat(pending.nextPage()).isEqualTo(scan.nextPage());
+                assertThat(pending.seen()).isEqualTo(scan.seen());
+                if(System.nanoTime()>=deadline)throw deferred;
+                Thread.sleep(250);
             }
         }
     }
