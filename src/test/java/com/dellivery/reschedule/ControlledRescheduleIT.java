@@ -89,7 +89,8 @@ class ControlledRescheduleIT {
 
     private static Intake.Scan stepAfterBudgetDeferral(Fixture fixture,Intake.Scan scan) throws InterruptedException {
         int wireReads=fixture.fake.reads.get();
-        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(20);
+        // A healthy rolling limiter can defer the next request through a full quota window.
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(70);
         while(true){
             try{return fixture.intake.step(scan.id());}
             catch(PostgresBudget.Busy deferred){
