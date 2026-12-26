@@ -7,7 +7,8 @@ import java.util.regex.Pattern;
 /** Customer-channel interpretation. These turns never provide consent or claim a remote effect. */
 final class CustomerConversation {
     enum Topic { GREETING, CHECK_IN, IDENTITY, THANKS, GOODBYE, COD, RTO, IST, CALENDAR,
-        STATUS, MISSED, FRUSTRATION, PRIVACY, RESTRICTED_INFORMATION, KEEP_ORDER, AMBIGUOUS, OFF_TOPIC, ARITHMETIC, FOLLOW_UP }
+        STATUS, RECORDED_INSTRUCTION, DELIVERY_RECEIPT, PAYMENT_RECEIPT,
+        MISSED, FRUSTRATION, PRIVACY, RESTRICTED_INFORMATION, KEEP_ORDER, AMBIGUOUS, OFF_TOPIC, ARITHMETIC, FOLLOW_UP }
 
     private static final String DAYS="day after tomorrow|tomorrow|today|parso|परसों|நாளை மறுநாள்|நாளை|இன்று|monday|tuesday|wednesday|thursday|friday|saturday|sunday|[0-9]{4}-[0-9]{2}-[0-9]{2}";
     private static final Pattern DAY=Pattern.compile("(?<![\\p{L}\\p{M}\\p{N}])(?:"+DAYS+")(?![\\p{L}\\p{M}\\p{N}])");
@@ -39,6 +40,18 @@ final class CustomerConversation {
             return Topic.COD;
         if(s.matches("(?:what (?:is|does) indian standard time(?: mean| stand for)?|what time zone (?:are you using|do you use))"))
             return Topic.IST;
+        if(s.matches("(?:what (?:instruction|action|delivery change) (?:was|is) (?:recorded|verified)|"
+                +"what (?:was|has been) (?:recorded|verified|booked)(?: for (?:my|the) (?:parcel|delivery))?|"
+                +"kya record hua hai|कौन सा निर्देश दर्ज हुआ है|என்ன அறிவுறுத்தல் பதிவு செய்யப்பட்டது)"))
+            return Topic.RECORDED_INSTRUCTION;
+        if(s.matches("(?:did (?:my|the) (?:parcel|package|order) (?:actually )?(?:get delivered|arrive)|"
+                +"(?:does|did) (?:that|this|the booking) mean (?:my|the) (?:parcel|package|order) (?:has arrived|was delivered)|"
+                +"mera parcel pahunch gaya kya|क्या मेरा पार्सल पहुँच गया है|என் பார்சல் வந்துவிட்டதா)"))
+            return Topic.DELIVERY_RECEIPT;
+        if(s.matches("(?:have i (?:already )?paid(?: for (?:my|the) order)?|"
+                +"(?:has|was) (?:my|the) payment (?:been )?(?:received|confirmed)|"
+                +"kya payment ho gayi|क्या मेरा भुगतान हो गया है|என் பணம் செலுத்தப்பட்டதா)"))
+            return Topic.PAYMENT_RECEIPT;
         if(s.matches("what does that mean|can you explain that|say that another way|iska matlab kya hai|इसका क्या मतलब है|அதற்கு என்ன அர்த்தம்"))
             return Topic.FOLLOW_UP;
         if(s.matches("(?:what date is (?:it|today|tomorrow|the day after tomorrow)|what is (?:today's|tomorrow's) date|what(?:'s| is) the date(?: (?:today|tomorrow))?|wait what date is tomorrow|(?:aaj|kal) (?:ka|ki) (?:date|tarikh) kya hai|(?:आज|कल) (?:की )?तारीख क्या है|(?:இன்று|நாளை) என்ன தேதி)"))
@@ -191,6 +204,15 @@ final class CustomerConversation {
             case RTO -> l.text("RTO means return to origin. The parcel is sent back to the sender.","RTO में पार्सल भेजने वाले के पास लौटता है।","RTO mein parcel sender ke paas wapas jata hai.","RTO என்றால் பார்சல் அனுப்புநரிடம் திரும்புவது.");
             case IST -> l.text("I use Indian Standard Time (UTC+05:30) for delivery dates and windows.","मैं डिलीवरी के लिए भारतीय मानक समय (UTC+05:30) इस्तेमाल करता हूँ।","Delivery ke dates aur slots Indian Standard Time (UTC+05:30) mein hain.","விநியோக நேரங்கள் இந்திய நேரப்படி (UTC+05:30) உள்ளன.");
             case CALENDAR -> calendar(raw,l,schedule);
+            case RECORDED_INSTRUCTION -> recordedInstruction(l,null);
+            case DELIVERY_RECEIPT -> l.text("I can verify an instruction recorded for this case. I don't have a delivery receipt or a live arrival time.",
+                    "मैं इस मामले में दर्ज निर्देश की पुष्टि कर सकता हूँ। मेरे पास डिलीवरी की रसीद या पहुँचने का लाइव समय नहीं है।",
+                    "Is case ka recorded instruction verify kar sakta hoon. Delivery receipt ya live arrival time mere paas nahi hai.",
+                    "இந்த வழக்கில் பதிவான அறிவுறுத்தலைச் சரிபார்க்க முடியும். விநியோக ரசீது அல்லது நேரடி வருகை நேரம் என்னிடம் இல்லை.");
+            case PAYMENT_RECEIPT -> l.text("I don't have a payment receipt for this case. Use the payment confirmation from the courier's authorized channel.",
+                    "मेरे पास इस मामले की भुगतान रसीद नहीं है। कूरियर के अधिकृत माध्यम से मिली भुगतान पुष्टि देखें।",
+                    "Is case ki payment receipt mere paas nahi hai. Courier ke authorized channel ki payment confirmation dekhiye.",
+                    "இந்த வழக்குக்கான பணம் செலுத்திய ரசீது என்னிடம் இல்லை. கூரியரின் அங்கீகரிக்கப்பட்ட வழியில் வந்த உறுதிப்படுத்தலைப் பார்க்கவும்.");
             case STATUS -> l.text("I can help with this missed delivery. I don’t have a live arrival time. Would you like to choose another delivery window or ask the desk?",
                     "मैं इस असफल डिलीवरी में मदद कर सकता हूँ। मेरे पास पहुँचने का लाइव समय नहीं है। नया समय चुनेंगे या डेस्क से बात करेंगे?",
                     "Is missed delivery mein help kar sakta hoon. Live arrival time mere paas nahi hai. Naya slot chahiye ya support desk?",
@@ -228,6 +250,14 @@ final class CustomerConversation {
             }
             case FOLLOW_UP -> followUp(null,l);
         };
+    }
+
+    static String recordedInstruction(Language language,ActionChoice.Kind verifiedKind) {
+        if(verifiedKind!=null)return language.verified(verifiedKind);
+        return language.text("I don’t see a verified delivery instruction for this case yet. The desk can review any unresolved request.",
+                "इस मामले में अभी कोई सत्यापित डिलीवरी निर्देश नहीं दिख रहा है। सहायता डेस्क लंबित अनुरोध देख सकती है।",
+                "Is case mein abhi koi verified delivery instruction nahi dikh raha. Desk pending request dekh sakti hai.",
+                "இந்த வழக்கில் இன்னும் சரிபார்க்கப்பட்ட விநியோக அறிவுறுத்தல் தெரியவில்லை. நிலுவை கோரிக்கையை உதவிக் குழு பார்க்கலாம்.");
     }
 
     private static String calendar(String raw,Language l,SchedulingPolicy schedule) {

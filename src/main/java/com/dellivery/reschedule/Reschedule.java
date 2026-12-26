@@ -172,6 +172,8 @@ final class Reschedule {
             if(CustomerConversation.rememberable(topic))store.rememberFact(row,participantScope,topic);
             String message=switch(topic){
                 case FOLLOW_UP -> CustomerConversation.followUp(store.lastFact(row,participantScope),row.language());
+                case RECORDED_INSTRUCTION -> CustomerConversation.recordedInstruction(row.language(),
+                        latest!=null&&"VERIFIED".equals(latest.state())?latest.kind():null);
                 case STATUS,MISSED,AMBIGUOUS,FRUSTRATION -> canOfferReattempt
                         ?CustomerConversation.answer(topic,text,row.language(),scheduling,proposedDay!=null)
                         :CustomerConversation.scheduleNeedsDesk(row.language(),verifiedBooking);

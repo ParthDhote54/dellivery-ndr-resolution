@@ -101,9 +101,22 @@ class HostedDemoIT {
                 assertThat(request(client,app,"POST","/customer/revoke",null,token,Map.of()).statusCode()).isEqualTo(204);
                 assertThat(request(client,app,"GET","/customer/case",null,token,null).statusCode()).isEqualTo(403);
             }
-            try(var app=start(tenant,key,"demo-access-code-for-it-1234")){
+            try(var app=start(tenant,key,"demo-access-code-for-it-1234",true)){
                 var jdbc=app.getBean(JdbcTemplate.class);
-                assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_shipment WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(7);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_shipment WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(27);
+                var fixtures=jdbc.queryForList("""
+                        SELECT awb,source_id,contact_id FROM demo_shipment
+                        WHERE tenant_id=? AND awb BETWEEN 'SYN-113' AND 'SYN-120' ORDER BY awb
+                        """,tenant);
+                assertThat(fixtures).hasSize(8);
+                assertThat(fixtures.stream().map(row->row.get("contact_id")).distinct().count()).isEqualTo(8);
+                var runtime=app.getBean(HostedDemoConfiguration.Runtime.class);
+                new SyntheticDemoTms(jdbc,runtime.tx(),runtime.readTx(),tenant,java.time.Clock.systemUTC()).initialize(true);
+                assertThat(jdbc.queryForList("""
+                        SELECT awb,source_id,contact_id FROM demo_shipment
+                        WHERE tenant_id=? AND awb BETWEEN 'SYN-113' AND 'SYN-120' ORDER BY awb
+                        """,tenant)).isEqualTo(fixtures);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_shipment WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(27);
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_effect WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(2);
                 assertThat(request(client,app,"GET","/ops/v1/cases/"+caseId,view,null,null).body()).contains("SUPPRESSED","VERIFIED");
                 assertThat(request(client,app,"POST","/ui/demo-session",null,null,Map.of("accessCode","wrong-code-for-it-9999")).statusCode()).isEqualTo(403);
@@ -131,6 +144,8 @@ class HostedDemoIT {
             assertThat(request(client,app,"POST","/ops/v1/scans/"+scan+"/next",operator,null,null).body()).contains("COMPLETE");
 
             String token=participant(client,app,jdbc,tenant,operator,"FUTURE_DELIVERY_REQUESTED");
+            assertThat(turn(client,app,token,"What instruction is verified?").body())
+                    .contains("CONVERSATION","don’t see a verified delivery instruction");
             LocalDate day=LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(1);
             if(day.getDayOfWeek()==java.time.DayOfWeek.SUNDAY)day=day.plusDays(1);
             assertThat(turn(client,app,token,day+" morning").body()).contains("RECAP");
@@ -149,6 +164,12 @@ class HostedDemoIT {
             assertThat(revised).isNotEqualTo(stale);
             assertThat(turn(client,app,token,revised).body()).contains("VERIFIED");
             assertThat(turn(client,app,token,revised).body()).contains("VERIFIED");
+            assertThat(turn(client,app,token,"What was booked?").body())
+                    .contains("CONVERSATION","confirmed delivery window");
+            assertThat(turn(client,app,token,"Did my parcel actually get delivered?").body())
+                    .contains("CONVERSATION","don't have a delivery receipt");
+            assertThat(turn(client,app,token,"Have I already paid for my order?").body())
+                    .contains("CONVERSATION","don't have a payment receipt");
             assertThat(turn(client,app,token,"Is a zebra a horse?").body()).contains("CONVERSATION","already recorded");
             assertThat(turn(client,app,token,"Has my parcel been delivered?").body())
                     .contains("CONVERSATION","already recorded","delivery confirmation");
@@ -207,11 +228,15 @@ class HostedDemoIT {
         return start(tenant,key,"");
     }
     private static ConfigurableWebServerApplicationContext start(UUID tenant,String key,String accessCode){
+        return start(tenant,key,accessCode,false);
+    }
+    private static ConfigurableWebServerApplicationContext start(UUID tenant,String key,String accessCode,boolean evalFixtures){
         return (ConfigurableWebServerApplicationContext)new SpringApplicationBuilder(DelliveryApplication.class)
                 .profiles("local","hosted-demo-test").run("--server.port=0","--spring.main.banner-mode=off",
                         "--dellivery.database.name=dellivery_slice_it","--dellivery.hosted.demo-enabled=true",
                         "--dellivery.hosted.demo-tenant="+tenant,"--dellivery.hosted.demo-address-key="+key,
                         "--dellivery.hosted.demo-access-code="+accessCode,
+                        "--dellivery.hosted.demo-eval-fixtures="+evalFixtures,
                         "--dellivery.hosted.llm.enabled=true","--dellivery.hosted.llm.api-key=invented-offline-sentinel");
     }
     private static byte[] randomBytes(){byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);return bytes;}

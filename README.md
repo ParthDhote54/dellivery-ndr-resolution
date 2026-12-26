@@ -142,7 +142,9 @@ Provider candidate integration is default-off and separate from authority. The t
 
 ## Release status and documentation
 
-The application is designed for NDR resolution with verified instruction effects and explicit exceptions. Controlled evidence is distinct from official sandbox mutations or measured deliveries. Hosted synthetic mode uses a dedicated PostgreSQL simulator ledger and the same deterministic application workflow; it is protected by expiring operator/customer grants. It defaults off and cannot reach official TMS. V7 introduces only the dedicated synthetic authority tables; preserve V1–V7. Actual provider activation, official evaluator, production outreach and external hosting require separate verification and authorization.
+The application is designed for NDR resolution with verified instruction effects and explicit exceptions. The [hosted demo](https://dellivery-ndr-resolution.onrender.com/ui/index.html) uses a dedicated PostgreSQL simulator ledger and the deterministic application workflow. Operators and customers use distinct expiring grants issued through the authorized desk. Participant chat stays local. Official TMS writes and the official evaluator are disabled on this service. Simulator effects do not establish physical deliveries, payments, or avoided returns.
+
+For the hosted walkthrough, use an authorized operator credential, run **Sync NDR feed**, and select an open synthetic case. Use **Customer session** to issue a scoped participant grant. Paste it into **Customer chat**. Review the exact recap before confirming, and check **Action and verification** in the desk for an attributed effect. The opt-in fixture batch is append-only and persists across restarts. Leave unused cases available for a fresh walkthrough. Today remains unavailable until the courier’s IST cutoff is verified. Use a permitted future window within three days, skipping Sunday.
 
 - [Client discovery and outcome definitions](docs/discovery.md)
 - [Two-page A4 client discovery](docs/discovery.pdf)

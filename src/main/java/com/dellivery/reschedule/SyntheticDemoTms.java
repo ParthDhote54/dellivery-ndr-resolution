@@ -52,7 +52,7 @@ final class SyntheticDemoTms implements TmsPort {
         });
     }
 
-    /** Append-only evaluation batch (SYN-101..SYN-112; matches ^SYN-[0-9]{1,20}$ check; never touches SYN-1..SYN-7). */
+    /** Fixed, append-only batches for the opt-in synthetic tenant. Existing fixture state is preserved. */
     private void seedEvalFixtures() {
         seedIfAbsent("SYN-101","CUSTOMER_NOT_REACHABLE","EN","STANDARD");
         seedIfAbsent("SYN-102","FUTURE_DELIVERY_REQUESTED","EN","STANDARD");
@@ -66,6 +66,15 @@ final class SyntheticDemoTms implements TmsPort {
         seedIfAbsent("SYN-110","CUSTOMER_NOT_REACHABLE","EN","RESTRICTED");
         seedIfAbsent("SYN-111","CUSTOMER_NOT_REACHABLE","EN","STANDARD");
         seedIfAbsent("SYN-112","ADDRESS_ISSUE","TA","STANDARD");
+        // Separate regression cases and unused walkthrough cases. Every fixture has its own contact.
+        seedIfAbsent("SYN-113","FUTURE_DELIVERY_REQUESTED","EN","STANDARD");
+        seedIfAbsent("SYN-114","ADDRESS_ISSUE","TA","STANDARD");
+        seedIfAbsent("SYN-115","COD_NOT_READY","HINGLISH","STANDARD");
+        seedIfAbsent("SYN-116","CUSTOMER_REFUSED","HI","STANDARD");
+        seedIfAbsent("SYN-117","FUTURE_DELIVERY_REQUESTED","HI","STANDARD");
+        seedIfAbsent("SYN-118","ADDRESS_ISSUE","EN","STANDARD");
+        seedIfAbsent("SYN-119","COD_NOT_READY","TA","STANDARD");
+        seedIfAbsent("SYN-120","CUSTOMER_REFUSED","HINGLISH","STANDARD");
     }
 
     private void seedIfAbsent(String awb,String reason,String language,String brand){

@@ -121,6 +121,17 @@ class CustomerConversationTest {
         assertThat(Language.withdrawal("STOP, thanks")).isTrue();
     }
 
+    @Test void distinguishesDeliveryAndPaymentReceiptsInSupportedLanguages() {
+        assertThat(CustomerConversation.topic("क्या मेरा पार्सल पहुँच गया है?")).isEqualTo(DELIVERY_RECEIPT);
+        assertThat(CustomerConversation.topic("Mera parcel pahunch gaya kya?")).isEqualTo(DELIVERY_RECEIPT);
+        assertThat(CustomerConversation.topic("என் பார்சல் வந்துவிட்டதா?")).isEqualTo(DELIVERY_RECEIPT);
+        assertThat(CustomerConversation.topic("क्या मेरा भुगतान हो गया है?")).isEqualTo(PAYMENT_RECEIPT);
+        assertThat(CustomerConversation.topic("Kya payment ho gayi?")).isEqualTo(PAYMENT_RECEIPT);
+        assertThat(CustomerConversation.topic("என் பணம் செலுத்தப்பட்டதா?")).isEqualTo(PAYMENT_RECEIPT);
+        assertThat(CustomerConversation.topic("Please change my payment mode to prepaid")).isNull();
+        assertThat(CustomerConversation.topic("Book my delivery tomorrow morning")).isNull();
+    }
+
     @Test void boundedSupportTopicsHandleCourtesyAndFormattingWithoutInventingAnAction() {
         assertThat(CustomerConversation.topic("Good afternoon! Could you help me with this order?")).isEqualTo(IDENTITY);
         assertThat(CustomerConversation.topic("What does RTO stand for? In one line.")).isEqualTo(RTO);
