@@ -367,6 +367,10 @@ final class Reschedule {
         store.event(id,command,"CLARIFY",row.revision());
         String detail;
         if(current!=null)detail=recap(row,current,revealAddress,participantScope,customer);
+        else if(row.reason().equals("COD_NOT_READY")&&(brand==null||!brand.allows(ActionChoice.Kind.PREPAID,row.language()))
+                &&((input.choice()!=null&&input.choice().kind()==ActionChoice.Kind.PREPAID)
+                        ||NaturalConversation.isNoCashNote(NaturalConversation.phrase(text))))
+            detail=row.language().prepaidUnavailable(canOfferReattempt);
         else if(customer&&!canOfferReattempt&&(guided||input.kind()==ConversationPolicy.Kind.PREFERENCE
                 &&input.choice().kind()==ActionChoice.Kind.REATTEMPT))
             detail=CustomerConversation.scheduleNeedsDesk(row.language(),verifiedBooking);
@@ -577,7 +581,11 @@ final class Reschedule {
     }
     private String opening(CaseStore.Case row){
         var brand=store.policies.current(row.brand());
-        String message=row.language().opening(row.reason());
+        boolean unavailablePrepaid=row.language()!=Language.UNKNOWN&&row.reason().equals("COD_NOT_READY")
+                &&(brand==null||!brand.allows(ActionChoice.Kind.PREPAID,row.language()));
+        String message=unavailablePrepaid
+                ?row.language().prepaidUnavailable(brand!=null&&brand.allows(ActionChoice.Kind.REATTEMPT,row.language()))
+                :row.language().opening(row.reason());
         if(brand==null||!brand.tone().equals("FORMAL")||row.language()==Language.UNKNOWN)return message;
         return row.language().text("Please review the delivery options. ","कृपया डिलीवरी के विकल्प देखें। ",
                 "Kripya delivery options dekhein. ","தயவுசெய்து விநியோக விருப்பங்களைப் பாருங்கள். ")+message;

@@ -252,8 +252,8 @@ final class NaturalConversation {
                 && has(s, "delivery|parcel|order|failed|unsuccessful|attempt|nahi|नहीं|விநியோகம்|பார்சல்|ஆர்டர்|why|reason|kyu|kyun|ஏன்");
     }
 
-    private static boolean isNoCashNote(String s) {
-        return has(s, "no cash|don't have cash|dont have cash|without cash|cash not ready|cash nahi|cash nahin|paise nahi|paisa nahi|नकद नहीं|पैसे नहीं|பணம் இல்லை|காசு இல்லை");
+    static boolean isNoCashNote(String s) {
+        return has(s, "no cash|don't have cash|dont have cash|do not have cash|without cash|cash not ready|cash nahi|cash nahin|paise nahi|paisa nahi|नकद नहीं|पैसे नहीं|பணம் இல்லை|காசு இல்லை");
     }
 
     private static boolean isExactTimeRequest(String s) {

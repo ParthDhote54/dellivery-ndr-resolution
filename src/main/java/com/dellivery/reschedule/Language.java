@@ -70,6 +70,14 @@ enum Language {
         };
     }
 
+    String prepaidUnavailable(boolean canReschedule) {
+        return text("Online payment is unavailable for this delivery.", "इस डिलीवरी के लिए ऑनलाइन भुगतान उपलब्ध नहीं है।",
+                "Is delivery ke liye online payment available nahi hai.", "இந்த விநியோகத்திற்கு இணையவழி பணம் செலுத்தும் வசதி இல்லை.")
+                + " " + (canReschedule ? opening("FUTURE_DELIVERY_REQUESTED")
+                : text("You can ask to speak with the support desk.", "आप सहायता डेस्क से बात करने को कह सकते हैं।",
+                        "Aap support desk se baat karne ko keh sakte hain.", "உதவிக் குழுவுடன் பேசுமாறு கேட்கலாம்."));
+    }
+
     String windowLabel(SchedulingPolicy.Slot slot) {
         return switch(slot) {
             case MORNING -> text("morning","सुबह","subah","காலை");

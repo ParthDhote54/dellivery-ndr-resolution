@@ -106,8 +106,11 @@ class WorkflowBreadthIT {
     @Test void twoBrandsAndPolicyVersionRestrictDispatch() throws Exception {
         try(var standard=new Fixture("COD_NOT_READY","STANDARD","EN");
             var restricted=new Fixture("COD_NOT_READY","RESTRICTED","EN")){
+            assertThat(standard.workflow.open(standard.id)).contains("Would you like to pay online");
+            assertThat(restricted.workflow.open(restricted.id)).contains("Online payment is unavailable");
             assertThat(standard.turn("prepaid").status()).isEqualTo("RECAP");
-            assertThat(restricted.turn("prepaid").status()).isEqualTo("CLARIFY");
+            assertThat(restricted.turn("prepaid").message()).contains("Online payment is unavailable");
+            assertThat(restricted.turn("I do not have cash").message()).contains("Online payment is unavailable");
             standard.tx.executeWithoutResult(s->standard.store.policies.narrow("STANDARD",1,java.util.List.of("REATTEMPT"),
                     java.util.List.of("EN"),"FORMAL"));
             assertThat(standard.turn("confirm 1 prepaid").status()).isEqualTo("CLARIFY");
