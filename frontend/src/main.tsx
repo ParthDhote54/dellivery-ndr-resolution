@@ -748,7 +748,6 @@ const CHAT_COPY: Record<'EN' | 'HI' | 'HINGLISH' | 'TA', {
     note: 'Guided delivery assistant · Deterministic policy engine (no live LLM)',
     retry: 'Retry', failed: 'Message not delivered.', quiet: 'Messages are paused because you opted out of contact.',
     suggestions: [
-      { label: 'Tomorrow evening', text: 'Deliver tomorrow evening' },
       { label: 'Why did it fail?', text: 'Why was my delivery unsuccessful?' },
       { label: 'Pay online instead', text: 'I want to pay online instead' },
       { label: 'Stop messages', text: 'Please stop messaging me.' },
@@ -766,7 +765,6 @@ const CHAT_COPY: Record<'EN' | 'HI' | 'HINGLISH' | 'TA', {
     note: 'निर्देशित डिलीवरी सहायक · निर्धारित नीति इंजन (कोई लाइव LLM नहीं)',
     retry: 'पुनः प्रयास करें', failed: 'संदेश नहीं भेजा जा सका।', quiet: 'संपर्क बंद होने के कारण संदेश रोके गए हैं।',
     suggestions: [
-      { label: 'कल शाम डिलीवरी', text: 'कल शाम डिलीवरी कर दीजिए' },
       { label: 'डिलीवरी क्यों रुकी?', text: 'मेरी डिलीवरी क्यों नहीं हुई?' },
       { label: 'ऑनलाइन भुगतान', text: 'ऑनलाइन भुगतान करना है' },
       { label: 'संदेश बंद करें', text: 'मैसेज मत करो' },
@@ -784,7 +782,6 @@ const CHAT_COPY: Record<'EN' | 'HI' | 'HINGLISH' | 'TA', {
     note: 'Guided delivery assistant · Deterministic policy engine (no live LLM)',
     retry: 'Retry', failed: 'Message deliver nahi hua.', quiet: 'Contact opt-out ke karan messages band hain.',
     suggestions: [
-      { label: 'Kal shaam ko', text: 'Kal shaam ko delivery kar dena' },
       { label: 'Fail kyu hui?', text: 'Delivery fail kyu hui?' },
       { label: 'Online pay karna hai', text: 'Cash nahi hai, online pay kar sakta hoon?' },
       { label: 'Message band karo', text: 'message mat karo' },
@@ -802,7 +799,6 @@ const CHAT_COPY: Record<'EN' | 'HI' | 'HINGLISH' | 'TA', {
     note: 'வழிகாட்டப்பட்ட விநியோக உதவியாளர் · விதிமுறை அடிப்படையிலான இயந்திரம் (லைவ் LLM இல்லை)',
     retry: 'மீண்டும் முயற்சி', failed: 'செய்தி அனுப்பப்படவில்லை.', quiet: 'தொடர்பு நிறுத்தப்பட்டதால் செய்திகள் இடைநிறுத்தப்பட்டுள்ளன.',
     suggestions: [
-      { label: 'நாளை மாலை', text: 'நாளை மாலை விநியோகம் செய்யவும்' },
       { label: 'ஏன் தோல்வியடைந்தது?', text: 'ஏன் விநியோகம் நடைபெறவில்லை?' },
       { label: 'ஆன்லைன் பணம்', text: 'ஆன்லைனில் செலுத்தலாமா?' },
       { label: 'செய்திகளை நிறுத்து', text: 'தொடர்பு கொள்ள வேண்டாம்' },
