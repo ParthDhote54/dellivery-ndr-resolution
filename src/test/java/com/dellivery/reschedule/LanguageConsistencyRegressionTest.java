@@ -95,7 +95,7 @@ class LanguageConsistencyRegressionTest {
 
     @Test void outboundPromptEnforcesExplicitLanguageAndExcludesSunday() {
         // Friday 2026-12-25 IST => valid dates MUST include 2026-12-26 (Saturday) & 2026-12-28 (Monday) and EXCLUDE 2026-12-27 (Sunday)
-        var service = new HybridConversationService(null, null, ConversationalLlm.DISABLED,
+        var service = new HybridConversationService(null,
                 Clock.fixed(Instant.parse("2026-12-25T10:00:00Z"), ZoneOffset.UTC));
         var validDates = service.computeValidDates();
         assertThat(validDates).containsExactly("2026-12-26 (Saturday)", "2026-12-28 (Monday)");

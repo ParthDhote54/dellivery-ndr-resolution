@@ -924,10 +924,8 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
       const reply = await call<Reply | null>('/customer/turns', token, { commandId, text }, 'customer');
       accepted = true;
       setMessages(old => old.map(m => m.id === msgId ? { ...m, rawText: undefined } : m));
-      if (reply === null) {
-        // Suppression is a system state. A quiet response must not look like a sent message.
-        setChat(old => old ? { ...old, reply: null, opening: null, confirmation: null } : old);
-      } else {
+      // A quiet receipt can mean STOP or desk ownership. Read back the actual state below.
+      if (reply !== null) {
         const replyText = reply.message?.trim() || statusFallbackMessage(reply.status, activeLang);
         setMessages(old => [...old, { id: crypto.randomUUID(), text: replyText, actor: 'desk' }]);
       }
@@ -976,7 +974,9 @@ function CustomerChat({ token, hostedDemo, onExit }: { token: string; hostedDemo
           return [...old, { id: crypto.randomUUID(), text: reply.message!, actor: 'desk' }];
         });
       }
+      setUiLangOverride(null);
     } catch (e) {
+      setUiLangOverride(null);
       if (invalidCustomerSession(e)) {
         markExpired();
         return;

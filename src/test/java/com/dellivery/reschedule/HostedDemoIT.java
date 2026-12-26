@@ -31,7 +31,9 @@ class HostedDemoIT {
             try(var app=start(tenant,key)){
                 var jdbc=app.getBean(JdbcTemplate.class);
                 provision(jdbc,tenant,action,"OPS_ACTION");provision(jdbc,tenant,view,"OPS_VIEW");
-                assertThat(request(client,app,"GET","/ui/mode",null,null,null).body()).contains("HOSTED_SYNTHETIC");
+                var mode=JSON.readTree(request(client,app,"GET","/ui/mode",null,null,null).body());
+                assertThat(mode.path("mode").asString()).isEqualTo("HOSTED_SYNTHETIC");
+                assertThat(mode.path("llmActive").asBoolean()).isFalse();
                 assertThat(request(client,app,"POST","/ui/demo-session",null,null,Map.of("accessCode","wrong-code-1234567890")).statusCode()).isEqualTo(403);
                 assertThat(request(client,app,"GET","/ops/v1/desk",null,null,null).statusCode()).isEqualTo(403);
                 assertThat(request(client,app,"GET","/local/desk",action,null,null).statusCode()).isEqualTo(403);
@@ -168,6 +170,31 @@ class HostedDemoIT {
         }
     }
 
+    @Test void participantAsidesRespectOwnershipAndDoNotDispatchOrCallAProvider() throws Exception {
+        UUID tenant=UUID.randomUUID();
+        String key=Base64.getEncoder().encodeToString(randomBytes());
+        String operator=Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes());
+        try(var client=HttpClient.newHttpClient();var app=start(tenant,key)){
+            var jdbc=app.getBean(JdbcTemplate.class);
+            provision(jdbc,tenant,operator,"OPS_ACTION");
+            var scan=request(client,app,"POST","/ops/v1/scans",operator,null,Map.of());
+            var scanId=JSON.readTree(scan.body()).path("id").asString();
+            request(client,app,"POST","/ops/v1/scans/"+scanId+"/next",operator,null,Map.of());
+            String token=participant(client,app,jdbc,tenant,operator,"FUTURE_DELIVERY_REQUESTED");
+            UUID id=jdbc.queryForObject("SELECT id FROM ndr_case WHERE tenant_id=? AND reason='FUTURE_DELIVERY_REQUESTED' AND brand='STANDARD'",UUID.class,tenant);
+            assertThat(turn(client,app,token,"Hi").body()).contains("CONVERSATION");
+            assertThat(request(client,app,"POST","/ops/v1/cases/"+id+"/claim",operator,null,Map.of("expectedEpoch",0)).statusCode()).isEqualTo(204);
+            for(String text:java.util.List.of("Tell me a joke","Please reply in Hindi","Please change my delivery date")){
+                assertThat(turn(client,app,token,text).statusCode()).isEqualTo(204);
+            }
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM case_timeline WHERE tenant_id=? AND event='HUMAN_INBOUND'",Integer.class,tenant)).isEqualTo(3);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_effect WHERE tenant_id=?",Integer.class,tenant)).isZero();
+            var mode=JSON.readTree(request(client,app,"GET","/ui/mode",null,null,null).body());
+            assertThat(mode.path("llmActive").asBoolean()).isFalse();
+            assertThat(mode.path("telemetry").path("llmCalls").asInt()).isZero();
+        }
+    }
+
     private static String participant(HttpClient client,ConfigurableWebServerApplicationContext app,JdbcTemplate jdbc,
             UUID tenant,String operator,String reason) throws Exception {
         UUID id=jdbc.queryForObject("SELECT id FROM ndr_case WHERE tenant_id=? AND reason=? AND brand='STANDARD'",UUID.class,tenant,reason);
@@ -184,7 +211,8 @@ class HostedDemoIT {
                 .profiles("local","hosted-demo-test").run("--server.port=0","--spring.main.banner-mode=off",
                         "--dellivery.database.name=dellivery_slice_it","--dellivery.hosted.demo-enabled=true",
                         "--dellivery.hosted.demo-tenant="+tenant,"--dellivery.hosted.demo-address-key="+key,
-                        "--dellivery.hosted.demo-access-code="+accessCode);
+                        "--dellivery.hosted.demo-access-code="+accessCode,
+                        "--dellivery.hosted.llm.enabled=true","--dellivery.hosted.llm.api-key=invented-offline-sentinel");
     }
     private static byte[] randomBytes(){byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);return bytes;}
     private static void provision(JdbcTemplate jdbc,UUID tenant,String bearer,String role){

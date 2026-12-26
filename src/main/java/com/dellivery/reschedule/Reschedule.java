@@ -30,6 +30,10 @@ final class Reschedule {
     private final TmsPort tms;
     private final PostgresBudget budget;
     private final int reminderMinutes;
+    private final ScopeRouter customerScope = new ScopeRouter();
+    private final SessionConversationMemory customerMemory = new SessionConversationMemory();
+
+    void clearCustomerSession(String scope) { customerMemory.clear(scope); }
 
     Reschedule(TransactionTemplate tx, CaseStore store, SchedulingPolicy policy, TmsPort tms, PostgresBudget budget) {
         this(tx,store,policy,tms,budget,30);
@@ -74,6 +78,7 @@ final class Reschedule {
                     if("CLOSED_POLITELY".equals(plan.reply().status())&&!evidence.isEmpty()
                             &&Set.of("ORDER_DENIAL","ABUSE_HANDOFF").contains(evidence.getFirst().event()))return plan.reply();
                     if("HUMAN_OWNER".equals(plan.reply().status()))return plan.reply();
+                    if(customer)return null;
                     return reply(row,store.latest(id));
                 }
                 return plan.reply();
@@ -88,13 +93,18 @@ final class Reschedule {
         if(Language.withdrawal(text)) {
             store.replyReceived(row);
             store.suppress(row);
+            clearCustomerSession(participantScope);
             if(!row.suppressed()) store.event(id,store.repeat(id,command)?null:command,
                     row.contact()==null?"STOP_SCOPE_UNKNOWN":"STOP_LOCAL",row.revision());
             return new Plan(null,null);
         }
         if(row.suppressed()) return new Plan(null,null);
-        if(row.epoch()>0&&!store.repeat(id,command)){
-            store.replyReceived(row);store.event(id,command,"HUMAN_INBOUND",row.revision());
+        if(row.epoch()>0){
+            if(!store.repeat(id,command)){
+                store.replyReceived(row);
+                store.event(id,command,"HUMAN_INBOUND",row.revision());
+            }
+            if(customer)return new Plan(null,null);
             var prior=store.latest(id);
             var existing=reply(row,prior);
             if(existing!=null&&existing.message()!=null)return new Plan(null,existing);
@@ -106,6 +116,14 @@ final class Reschedule {
         }
         if(store.repeat(id,command)||!canAutomate(row)) return new Plan(null,reply(row,store.latest(id)));
         store.replyReceived(row);
+        if(customer) {
+            var aside=customerScope.route(text,row.language(),customerMemory.hasUsedJoke(participantScope),
+                    ()->customerMemory.tryConsumeJoke(participantScope));
+            if(aside.localReply()!=null){
+                store.event(id,command,"LOCAL_CONVERSATION",row.revision());
+                return new Plan(null,new Reply("CONVERSATION",row.revision(),aside.localReply()));
+            }
+        }
         var current=store.choice(row);
         NaturalConversation.Draft draft=null;
         String sourceCity=null;

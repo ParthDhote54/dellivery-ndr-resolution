@@ -14,6 +14,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ScopeRouterRegressionTest {
     private final ScopeRouter router = new ScopeRouter();
 
+    @Test void anAsideCannotSwallowAChangedDeliveryInstruction() {
+        for (String turn : List.of(
+                "The weather is bad. Please change my delivery window.",
+                "I had a bad day. I can't do morning anymore.",
+                "Another joke later, I want to cancel instead.")) {
+            assertThat(router.route(turn, Language.EN).category()).isEqualTo(ScopeRouter.Category.BUSINESS);
+        }
+    }
+
     @Test void routesPureSocialAndEmotionalLocallyWithoutForcedDeliveryCta() {
         List<String> social = List.of(
                 "hi", "hello", "hey!", "good morning", "good evening", "namaste", "vanakkam", "gm",

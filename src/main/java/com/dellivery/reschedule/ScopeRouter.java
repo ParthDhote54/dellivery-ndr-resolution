@@ -45,6 +45,13 @@ final class ScopeRouter {
     private static final Pattern TECH_ACADEMIC = Pattern.compile(
             "(?i)(?:\\b(?:machine\\s+learning|deep\\s+learning|neural\\s+network|what\\s+is\\s+ai|artificial\\s+intelligence|blockchain|crypto(?:currency)?|bitcoin|stock\\s+market|share\\s+price|python|javascript|java\\s+tutorial|c\\+\\+|react\\s+js|sql\\s+query|algorithm|binary\\s+search|write\\s+code|debug\\s+my\\s+code|homework|essay|poem|light\\s+bulb|who\\s+invented|theory\\s+of\\s+relativity|photosynthesis|newton|einstein|world\\s+war|history\\s+of|capital\\s+of|prime\\s+minister|president\\s+of|election|politics|gdp|inflation|recipe|how\\s+to\\s+cook|biryani\\s+recipe)\\b|^\\s*(?:what\\s+is\\s+)?\\d+(?:\\.\\d+)?\\s*[+\\-*/^]\\s*\\d+(?:\\.\\d+)?\\s*\\??\\s*$)");
 
+    private static final Pattern MATERIAL_ACTION = Pattern.compile(
+            "(?iu)\\b(?:deliver|reschedule|reattempt|slot|window|address|prepaid|refund|cancel|return|confirm|change|instead|cannot|can't|won't|nahi|nahin|subah|shaam)\\b|नहीं|बदल|வேண்டாம்|மாற்ற");
+
+    static boolean hasMaterialAction(String text) {
+        return text != null && MATERIAL_ACTION.matcher(text).find();
+    }
+
     private final AtomicLong variation = new AtomicLong();
 
     Decision route(String raw, Language outputLang) {
@@ -58,6 +65,7 @@ final class ScopeRouter {
         int idx = (int) Math.floorMod(variation.getAndIncrement(), 3);
 
         // Weather gets a tailored boundary whether or not delivery is mentioned (never invent live weather!).
+        if (hasMaterialAction(text)) return new Decision(Category.BUSINESS, null);
         if (WEATHER.matcher(text).find()) {
             return new Decision(Category.WEATHER, weatherReply(lang, idx));
         }
