@@ -79,6 +79,13 @@ final class SyntheticDemoTms implements TmsPort {
         seedIfAbsent("SYN-118","ADDRESS_ISSUE","EN","STANDARD");
         seedIfAbsent("SYN-119","COD_NOT_READY","TA","STANDARD");
         seedIfAbsent("SYN-120","CUSTOMER_REFUSED","HINGLISH","STANDARD");
+        // Fresh release verification fixtures keep the operator's walkthrough cases untouched.
+        seedIfAbsent("SYN-121","FUTURE_DELIVERY_REQUESTED","EN","STANDARD");
+        seedIfAbsent("SYN-122","ADDRESS_ISSUE","TA","STANDARD");
+        seedIfAbsent("SYN-123","COD_NOT_READY","HINGLISH","STANDARD");
+        seedIfAbsent("SYN-124","CUSTOMER_REFUSED","HINGLISH","STANDARD");
+        seedIfAbsent("SYN-125","CUSTOMER_NOT_REACHABLE","EN","STANDARD");
+        seedIfAbsent("SYN-126","COD_NOT_READY","EN","RESTRICTED");
     }
 
     private void seedIfAbsent(String awb,String reason,String language,String brand){

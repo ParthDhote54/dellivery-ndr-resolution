@@ -72,7 +72,7 @@ final class NaturalConversation {
 
     static boolean deniedOrder(String raw) {
         String s=phrase(raw);
-        return has(s,"wrong number|not my order|did not order|didn't order|not ordered|never ordered|not ordered by me|not recognize|dont recognize|don't recognize|not sure who ordered|mera order nahi|maine (?:ye |yeh |is |ye wala )?order nahi|order nahi kiya|मैंने (?:यह |ये |इस |कोई |यहाँ )?ऑर्डर नहीं किया|मेरा ऑर्डर नहीं|गलत नंबर|நான் (?:இந்த |எந்த )?ஆர்டர் செய்யவில்லை|என் ஆர்டர் இல்லை|தவறான எண்");
+        return has(s,"wrong number|not my order|did not order|didn't order|not ordered|never ordered|not ordered by me|not recognize|dont recognize|don't recognize|not sure who ordered|mera order nahi|maine (?:ye |yeh |is |ye wala )?order (?:hi )?(?:nahi|nahin|nhi)|order (?:hi )?(?:nahi|nahin|nhi) (?:kiya|kara)|मैंने (?:यह |ये |इस |कोई |यहाँ )?ऑर्डर (?:ही )?नहीं किया|मेरा ऑर्डर नहीं|गलत नंबर|நான் (?:இந்த |எந்த )?ஆர்டர் செய்யவில்லை|என் ஆர்டர் இல்லை|தவறான எண்");
     }
 
     static boolean abusive(String raw) {

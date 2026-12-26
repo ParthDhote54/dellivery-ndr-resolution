@@ -34,13 +34,13 @@ final class ConversationPolicy {
         if(normalized.startsWith("confirm ") && normalized.matches("confirm [0-9].*"))return clarify();
         if(NaturalConversation.policyLimit(raw))
             return new Input(Kind.POLICY_LIMIT,null,null,null);
+        if(NaturalConversation.abusive(raw))return new Input(Kind.ABUSE_CLOSE,null,null,null);
+        if(NaturalConversation.unrelated(raw))return new Input(Kind.REDIRECT,null,null,null);
         if(NaturalConversation.deniedOrder(raw)) {
             if("CUSTOMER_REFUSED".equals(reason)&&NaturalConversation.firmReturn(raw))
                 return preference(ActionChoice.simple(ActionChoice.Kind.RTO));
             return new Input(Kind.CLOSE_POLITELY,null,null,null);
         }
-        if(NaturalConversation.abusive(raw))return new Input(Kind.ABUSE_CLOSE,null,null,null);
-        if(NaturalConversation.unrelated(raw))return new Input(Kind.REDIRECT,null,null,null);
         if(NaturalConversation.prepaid(raw)) {
             var proposed=ActionChoice.simple(ActionChoice.Kind.PREPAID);
             if(proposed.equals(current)&&NaturalConversation.affirmativePrefix(raw))return new Input(Kind.CONFIRM_FIELDS,proposed,null,null);

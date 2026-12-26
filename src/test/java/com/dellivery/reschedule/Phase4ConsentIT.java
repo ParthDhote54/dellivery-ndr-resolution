@@ -312,10 +312,12 @@ class Phase4ConsentIT {
     }
 
     @Test void denialCancellationAndCashContextStillRequireConfirmedCurrentEffects() throws Exception {
-        try(var f=new Fixture("CUSTOMER_REFUSED",null)){
-            assertThat(f.turn(f.token,"I didn't order this. Return this parcel.").status()).isEqualTo("RECAP");
+        try(var f=new Fixture("CUSTOMER_REFUSED",null,"HINGLISH",false)){
+            assertThat(f.turn(f.token,"Maine yeh order hi nahin kara. Return kar do.").status()).isEqualTo("RECAP");
             assertThat(f.fake.posts.get()).isZero();
-            assertThat(f.turn(f.token,"yes").status()).isEqualTo("VERIFIED");
+            assertThat(f.turn(f.token,"Haan theek hai").status()).isEqualTo("VERIFIED");
+            assertThat(f.turn(f.token,"Haan theek hai").status()).isEqualTo("VERIFIED");
+            assertThat(f.fake.posts.get()).isEqualTo(1);
             assertThat(f.fake.independentHistory("SYN-91")).singleElement().satisfies(effect->assertThat(effect.kind()).isEqualTo("RTO"));
         }
         try(var f=new Fixture("COD_NOT_READY",null)){

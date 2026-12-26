@@ -52,6 +52,9 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<CaseView | null>(null);
   const [error, setError] = useState('');
+  const [queueError, setQueueError] = useState('');
+  const [queueRefreshedAt, setQueueRefreshedAt] = useState<string | null>(null);
+  const queueRequest = useRef(0);
   const [loading, setLoading] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [search, setSearch] = useState('');
@@ -68,16 +71,19 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
 
   const load = useCallback(async () => {
     if (!grant) return;
+    const request = ++queueRequest.current;
     setLoading(true);
     try {
       const query = new URLSearchParams({ search, reason, state, brand, owner, language, offset: String(offset) });
       const data = await call<Desk>('/local/desk?' + query, grant);
+      if (request !== queueRequest.current) return;
       setDesk(data);
-      setError('');
+      setQueueRefreshedAt(new Date().toISOString());
+      setQueueError('');
     } catch (e) {
-      setError((e as Error).message);
+      if (request === queueRequest.current) setQueueError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (request === queueRequest.current) setLoading(false);
     }
   }, [grant, search, reason, state, brand, owner, language, offset]);
 
@@ -96,11 +102,14 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
     }
   }, [grant]);
 
-  useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     if (!grant || mode !== 'desk') return;
+    void load();
     const timer = setInterval(() => { void load(); }, 15000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      queueRequest.current += 1;
+    };
   }, [grant, load, mode]);
 
   async function submitGrant(e: FormEvent) {
@@ -131,6 +140,8 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
       const query = new URLSearchParams({ search, reason, state, brand, owner, language, offset: String(offset) });
       const data = await call<Desk>('/local/desk?' + query, sessionToken);
       setDesk(data);
+      setQueueRefreshedAt(new Date().toISOString());
+      setQueueError('');
       setGrant(sessionToken);
       setDraftGrant('');
       setError('');
@@ -185,6 +196,10 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
   }
 
   function signOut() {
+    queueRequest.current += 1;
+    setLoading(false);
+    setQueueRefreshedAt(null);
+    setQueueError('');
     void revokeHostedSession(grant);
     setGrant('');
     setDesk(null);
@@ -422,14 +437,22 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
               {error && (
                 <div className="alert" role="alert" style={{ marginBottom: 14 }}>
                   <IconAlertTriangle size={15} />
-                  <span>{error}{desk ? ' · Previous data may be stale.' : ''}</span>
+                  <span>{error}</span>
+                </div>
+              )}
+
+              {queueError && (
+                <div className="alert" role="alert" style={{ marginBottom: 14 }}>
+                  <IconAlertTriangle size={15} />
+                  <span>{desk ? 'Showing stale case data. ' : 'Case data unavailable. '}{queueError}</span>
                 </div>
               )}
 
               <div className="feed-bar">
                 <span className={'feed-dot ' + (desk?.scanState === 'COMPLETE' ? 'good' : 'warn')} aria-hidden="true" />
                 <strong>Feed {desk?.scanState ? formatLabel(desk.scanState) : 'unavailable'}</strong>
-                <span>Last update {formatDate(desk?.scanUpdatedAt ?? null)} IST</span>
+                <span>Feed updated {formatDate(desk?.scanUpdatedAt ?? null)} IST</span>
+                {queueRefreshedAt && <span>Desk refreshed {formatDate(queueRefreshedAt)} IST</span>}
                 {scan && <span>· {scan.seen} scanned / {formatLabel(scan.state)}</span>}
                 <span className="feed-meta">AUTO-REFRESH 15S</span>
               </div>
@@ -469,7 +492,9 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
                 <span>Accepted synthetic openings <b>{desk?.metrics.opened ?? '—'}</b></span>
                 <span>Within 30 min <b>{desk ? `${desk.metrics.onTimeOpenings}/${desk.metrics.eligible}` : '—'}</b></span>
                 <span>Replies <b>{desk?.metrics.replied ?? '—'}</b></span>
-                <span>Booking proxy <b>{desk ? `${desk.metrics.bookings}/${desk.metrics.eligibleShipments}` : '—'}</b></span>
+                <span>Booking proxy <b>{desk && desk.metrics.eligibleShipments > 0
+                  ? `${(100 * desk.metrics.bookings / desk.metrics.eligibleShipments).toFixed(1)}% (${desk.metrics.bookings}/${desk.metrics.eligibleShipments})`
+                  : 'Unavailable'}</b></span>
                 <span>Median resolution <b>{desk?.metrics.medianMinutes == null ? 'Unavailable' : `${Math.round(desk.metrics.medianMinutes)} min`}</b></span>
                 <span>Receipts <b>Unavailable</b></span>
               </div>
@@ -570,7 +595,7 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
                       </table>
                     )}
                     {!desk?.rows.length && !loading && (
-                      <div className="empty">{desk ? 'No matching cases for current filters.' : 'Case data unavailable.'}</div>
+                      <div className="empty">{desk && !queueError ? 'No matching cases for current filters.' : 'Case data unavailable.'}</div>
                     )}
                   </div>
 

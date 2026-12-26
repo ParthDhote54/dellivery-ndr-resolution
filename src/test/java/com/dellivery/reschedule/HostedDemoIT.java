@@ -182,20 +182,20 @@ class HostedDemoIT {
             }
             try(var app=start(tenant,key,"demo-access-code-for-it-1234",true)){
                 var jdbc=app.getBean(JdbcTemplate.class);
-                assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_shipment WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(27);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_shipment WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(33);
                 var fixtures=jdbc.queryForList("""
                         SELECT awb,source_id,contact_id FROM demo_shipment
-                        WHERE tenant_id=? AND awb BETWEEN 'SYN-113' AND 'SYN-120' ORDER BY awb
+                        WHERE tenant_id=? AND awb BETWEEN 'SYN-113' AND 'SYN-126' ORDER BY awb
                         """,tenant);
-                assertThat(fixtures).hasSize(8);
-                assertThat(fixtures.stream().map(row->row.get("contact_id")).distinct().count()).isEqualTo(8);
+                assertThat(fixtures).hasSize(14);
+                assertThat(fixtures.stream().map(row->row.get("contact_id")).distinct().count()).isEqualTo(14);
                 var runtime=app.getBean(HostedDemoConfiguration.Runtime.class);
                 new SyntheticDemoTms(jdbc,runtime.tx(),runtime.readTx(),tenant,java.time.Clock.systemUTC()).initialize(true);
                 assertThat(jdbc.queryForList("""
                         SELECT awb,source_id,contact_id FROM demo_shipment
-                        WHERE tenant_id=? AND awb BETWEEN 'SYN-113' AND 'SYN-120' ORDER BY awb
+                        WHERE tenant_id=? AND awb BETWEEN 'SYN-113' AND 'SYN-126' ORDER BY awb
                         """,tenant)).isEqualTo(fixtures);
-                assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_shipment WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(27);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_shipment WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(33);
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_effect WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(2);
                 assertThat(request(client,app,"GET","/ops/v1/cases/"+caseId,view,null,null).body()).contains("SUPPRESSED","VERIFIED");
                 assertThat(request(client,app,"POST","/ui/demo-session",null,null,Map.of("accessCode","wrong-code-for-it-9999")).statusCode()).isEqualTo(403);
