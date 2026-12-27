@@ -29,15 +29,23 @@ final class HostedDemoGrants {
     }
 
     String issueDemoSession(String role){
+        return issueDemoSession(role,false);
+    }
+
+    String issueCompetitionView(){
+        return issueDemoSession("OPS_VIEW",true);
+    }
+
+    private String issueDemoSession(String role,boolean competition){
         if(!"OPS_VIEW".equals(role)&&!"OPS_ACTION".equals(role))throw new IllegalArgumentException("Unsupported role");
         byte[] raw=new byte[32];RANDOM.nextBytes(raw);
         String token=Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
         UUID principal=UUID.randomUUID();
         jdbc.update("INSERT INTO ops_membership(tenant_id,principal_id,role,active) VALUES(?,?,?,true)",tenant,principal,role);
         jdbc.update("""
-                INSERT INTO ops_read_session(token_hash,tenant_id,principal_id,expires_at)
-                VALUES(?,?,?,clock_timestamp()+make_interval(secs=>?))
-                """,EvidenceDigest.sha256(token),tenant,principal,DEMO_SESSION_SECONDS);
+                INSERT INTO ops_read_session(token_hash,tenant_id,principal_id,expires_at,competition)
+                VALUES(?,?,?,clock_timestamp()+make_interval(secs=>?),?)
+                """,EvidenceDigest.sha256(token),tenant,principal,DEMO_SESSION_SECONDS,competition);
         return token;
     }
 

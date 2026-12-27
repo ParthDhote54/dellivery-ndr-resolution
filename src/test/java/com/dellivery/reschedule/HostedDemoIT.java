@@ -26,6 +26,67 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class HostedDemoIT {
     private static final JsonMapper JSON=JsonMapper.builder().build();
 
+    @Test void competitionCodeIssuesRevocableViewsAndIsolatedFreshCustomerSessions() throws Exception {
+        UUID host=UUID.randomUUID();
+        String key=Base64.getEncoder().encodeToString(randomBytes());
+        String operatorCode="test-staff-access-code-12345";
+        String code="judge-"+Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes());
+        String exchange="/ui/demo-session";
+        try(var client=HttpClient.newHttpClient();var app=start(host,key,operatorCode,false,false,"",
+                "--dellivery.hosted.judge-access-code="+code,"--dellivery.hosted.judge-access-until=2099-12-27T00:00:00Z")){
+            var jdbc=app.getBean(JdbcTemplate.class);
+            assertThat(request(client,app,"POST",exchange,null,null,Map.of("accessCode","wrong","portal","CUSTOMER")).statusCode()).isEqualTo(403);
+            assertThat(request(client,app,"POST",exchange,null,null,Map.of("accessCode",operatorCode,"portal","CUSTOMER")).statusCode()).isEqualTo(403);
+            var ops=Map.of("accessCode",code,"portal","OPERATIONS");
+            var viewResponse=request(client,app,"POST",exchange,null,null,ops);
+            assertThat(viewResponse.statusCode()).isEqualTo(200);
+            assertThat(viewResponse.headers().firstValue("Cache-Control")).contains("no-store");
+            var view=JSON.readTree(viewResponse.body());
+            assertThat(view.path("role").asString()).isEqualTo("OPS_VIEW");
+            String operator=view.path("token").asString();
+            assertThat(request(client,app,"GET","/ops/v1/desk",operator,null,null).statusCode()).isEqualTo(200);
+            assertThat(request(client,app,"POST","/ops/v1/scans",operator,null,Map.of()).statusCode()).isEqualTo(403);
+            assertThat(request(client,app,"GET","/customer/case",null,operator,null).statusCode()).isEqualTo(403);
+            assertThat(request(client,app,"POST","/ops/v1/session/revoke",operator,null,Map.of()).statusCode()).isEqualTo(204);
+            assertThat(request(client,app,"GET","/ops/v1/desk",operator,null,null).statusCode()).isEqualTo(403);
+            for(int i=1;i<12;i++)assertThat(request(client,app,"POST",exchange,null,null,ops).statusCode()).isEqualTo(200);
+            assertThat(request(client,app,"POST",exchange,null,null,ops).statusCode()).isEqualTo(429);
+
+            var exchangeCustomer=Map.of("accessCode",code,"portal","CUSTOMER");
+            try(var pool=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()){
+                var first=pool.submit(()->request(client,app,"POST",exchange,null,null,exchangeCustomer));
+                var second=pool.submit(()->request(client,app,"POST",exchange,null,null,exchangeCustomer));
+                var a=first.get();
+                var b=second.get();
+                assertThat(a.statusCode()).isEqualTo(200);
+                assertThat(b.statusCode()).isEqualTo(200);
+                var participant=JSON.readTree(a.body());
+                assertThat(participant.path("role").asString()).isEqualTo("CUSTOMER");
+                assertThat(participant.path("expiresInSeconds").asInt()).isEqualTo(1800);
+                String alice=participant.path("token").asString();
+                String bob=JSON.readTree(b.body()).path("token").asString();
+                assertThat(alice).isNotEqualTo(bob).isNotEqualTo(operator);
+                var sessions=jdbc.queryForList("""
+                        SELECT p.tenant_id,p.case_id FROM participant_session p JOIN demo_tenant d USING (tenant_id)
+                        WHERE d.judge_host_tenant=? AND p.purpose='CUSTOMER'
+                          AND p.expires_at BETWEEN clock_timestamp()+interval '29 minutes' AND clock_timestamp()+interval '30 minutes'
+                        """,host);
+                assertThat(sessions).hasSize(2);
+                assertThat(sessions.stream().map(row->row.get("tenant_id")).distinct().count()).isEqualTo(2);
+                assertThat(sessions.stream().map(row->row.get("case_id")).distinct().count()).isEqualTo(2);
+                assertThat(request(client,app,"GET","/ops/v1/desk",alice,null,null).statusCode()).isEqualTo(403);
+                assertThat(request(client,app,"GET","/customer/case",null,alice,null).body()).contains("delivery window");
+                assertThat(turn(client,app,alice,"STOP").statusCode()).isEqualTo(204);
+                assertThat(request(client,app,"GET","/customer/case",null,bob,null).body()).contains("delivery window");
+                assertThat(request(client,app,"POST","/customer/revoke",null,alice,Map.of()).statusCode()).isEqualTo(204);
+                assertThat(request(client,app,"GET","/customer/case",null,alice,null).statusCode()).isEqualTo(403);
+                jdbc.update("UPDATE participant_session SET expires_at=clock_timestamp()-interval '1 second' WHERE token_hash=?",EvidenceDigest.sha256(bob));
+                assertThat(request(client,app,"GET","/customer/case",null,bob,null).statusCode()).isEqualTo(403);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM ndr_case WHERE tenant_id=?",Integer.class,host)).isZero();
+            }
+        }
+    }
+
     @Test void simulatorEnforcesSameDayCutoffAtEffectCommitAndRetainsIdenticalRequest() {
         UUID tenant=UUID.randomUUID();
         var current=new AtomicReference<>(Instant.parse("2026-12-22T03:29:59Z"));
@@ -313,10 +374,8 @@ class HostedDemoIT {
         return start(tenant,key,accessCode,evalFixtures,false,"");
     }
     private static ConfigurableWebServerApplicationContext start(UUID tenant,String key,String accessCode,boolean evalFixtures,
-            boolean rehearsal,String judgeKey){
-        return (ConfigurableWebServerApplicationContext)new SpringApplicationBuilder(DelliveryApplication.class)
-                .profiles(rehearsal?new String[]{"local","hosted-demo-test","hosted-evaluator-rehearsal"}
-                        :new String[]{"local","hosted-demo-test"}).run("--server.port=0","--spring.main.banner-mode=off",
+            boolean rehearsal,String judgeKey,String... extra){
+        var arguments=new java.util.ArrayList<>(java.util.List.of("--server.port=0","--spring.main.banner-mode=off",
                         "--dellivery.database.name=dellivery_slice_it","--dellivery.hosted.demo-enabled=true",
                         "--dellivery.hosted.demo-tenant="+tenant,"--dellivery.hosted.demo-address-key="+key,
                         "--dellivery.hosted.demo-access-code="+accessCode,
@@ -324,7 +383,11 @@ class HostedDemoIT {
                         "--dellivery.hosted.evaluator-rehearsal-enabled="+!judgeKey.isEmpty(),
                         "--dellivery.hosted.evaluator-rehearsal-key="+judgeKey,
                         "--dellivery.hosted.evaluator-rehearsal-fixtures=SYN-1",
-                        "--dellivery.hosted.llm.enabled=true","--dellivery.hosted.llm.api-key=invented-offline-sentinel");
+                        "--dellivery.hosted.llm.enabled=true","--dellivery.hosted.llm.api-key=invented-offline-sentinel"));
+        arguments.addAll(java.util.List.of(extra));
+        return (ConfigurableWebServerApplicationContext)new SpringApplicationBuilder(DelliveryApplication.class)
+                .profiles(rehearsal?new String[]{"local","hosted-demo-test","hosted-evaluator-rehearsal"}
+                        :new String[]{"local","hosted-demo-test"}).run(arguments.toArray(String[]::new));
     }
     private static byte[] randomBytes(){byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);return bytes;}
     private static void provision(JdbcTemplate jdbc,UUID tenant,String bearer,String role){

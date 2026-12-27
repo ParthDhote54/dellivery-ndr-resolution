@@ -33,6 +33,14 @@ final class SyntheticDemoTms implements TmsPort {
         initialize(false);
     }
 
+    void createJudgeFixture(UUID hostTenant) {
+        tx.executeWithoutResult(status->{
+            jdbc.update("INSERT INTO tenant(id) VALUES(?)",tenant);
+            jdbc.update("INSERT INTO demo_tenant(tenant_id,judge_host_tenant,judge_created_at) VALUES(?,?,clock_timestamp())",tenant,hostTenant);
+            seed("SYN-1","FUTURE_DELIVERY_REQUESTED","EN","STANDARD",UUID.randomUUID());
+        });
+    }
+
     void initialize(boolean appendEvalFixtures) {
         tx.executeWithoutResult(status->{
             int created=jdbc.update("INSERT INTO tenant(id) VALUES(?) ON CONFLICT DO NOTHING",tenant);

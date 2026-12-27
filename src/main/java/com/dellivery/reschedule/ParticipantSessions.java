@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 final class ParticipantSessions {
+    static final int LIFETIME_SECONDS=30*60;
     private final JdbcTemplate jdbc;
     private final UUID tenant;
     private final SecureRandom random=new SecureRandom();
@@ -16,8 +17,8 @@ final class ParticipantSessions {
         String token=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         jdbc.update("""
                 INSERT INTO participant_session(token_hash,tenant_id,case_id,purpose,expires_at)
-                VALUES(?,?,?,?,clock_timestamp()+interval '30 minutes')
-                """,EvidenceDigest.sha256(token),tenant,caseId,purpose);
+                VALUES(?,?,?,?,clock_timestamp()+make_interval(secs=>?))
+                """,EvidenceDigest.sha256(token),tenant,caseId,purpose,LIFETIME_SECONDS);
         return token;
     }
     UUID resolve(String token,String purpose) {

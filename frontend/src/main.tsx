@@ -47,6 +47,7 @@ function evidenceTone(state: string | null | undefined) {
 
 function App({ hostedDemo }: { hostedDemo: boolean }) {
   const [grant, setGrant] = useState('');
+  const [deskReadOnly, setDeskReadOnly] = useState(false);
   const [draftGrant, setDraftGrant] = useState('');
   const [desk, setDesk] = useState<Desk | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -115,13 +116,15 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
   async function submitGrant(e: FormEvent) {
     e.preventDefault();
     const entered = draftGrant.trim();
-    if (!entered) return;
+    if (!entered || loading) return;
     setError('');
+    const needsExchange = hostedDemo && !/^[A-Za-z0-9_-]{43}$/.test(entered);
     if (mode === 'customer') {
       setLoading(true);
       try {
-        await call<Customer>('/customer/case', entered, undefined, 'customer');
-        setCustomerToken(entered);
+        const token = needsExchange ? (await exchangeDemoSession(entered, 'CUSTOMER')).token : entered;
+        await call<Customer>('/customer/case', token, undefined, 'customer');
+        setCustomerToken(token);
         setDraftGrant('');
         setError('');
       } catch (err) {
@@ -134,14 +137,18 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
     setLoading(true);
     try {
       let sessionToken = entered;
-      if (hostedDemo && !/^[A-Za-z0-9_-]{43}$/.test(entered)) {
-        sessionToken = await exchangeDemoSession(entered);
+      let readOnly = false;
+      if (needsExchange) {
+        const session = await exchangeDemoSession(entered, 'OPERATIONS');
+        sessionToken = session.token;
+        readOnly = session.role === 'OPS_VIEW';
       }
       const query = new URLSearchParams({ search, reason, state, brand, owner, language, offset: String(offset) });
       const data = await call<Desk>('/local/desk?' + query, sessionToken);
       setDesk(data);
       setQueueRefreshedAt(new Date().toISOString());
       setQueueError('');
+      setDeskReadOnly(readOnly);
       setGrant(sessionToken);
       setDraftGrant('');
       setError('');
@@ -202,6 +209,7 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
     setQueueError('');
     void revokeHostedSession(grant);
     setGrant('');
+    setDeskReadOnly(false);
     setDesk(null);
     setDetail(null);
     setSelected(null);
@@ -291,6 +299,7 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
               <button
                 type="button"
                 role="tab"
+                disabled={loading}
                 aria-selected={mode === 'desk'}
                 className={mode === 'desk' ? 'auth-tab active' : 'auth-tab'}
                 onClick={() => { setMode('desk'); setError(''); setDraftGrant(''); }}
@@ -300,6 +309,7 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
               <button
                 type="button"
                 role="tab"
+                disabled={loading}
                 aria-selected={mode === 'customer'}
                 className={mode === 'customer' ? 'auth-tab active' : 'auth-tab'}
                 onClick={() => { setMode('customer'); setError(''); setDraftGrant(''); }}
@@ -315,7 +325,9 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
                 ? hostedDemo
                   ? 'Enter the authorized demo access code or a scoped 43-character operator token. Synthetic data only.'
                   : 'Enter the scoped synthetic operator grant supplied by your local test session. Use invented data only.'
-                : 'Enter the scoped 30-minute synthetic participant token issued from the operator desk.'}
+                : hostedDemo
+                  ? 'Enter the competition demo code to open a fresh 30-minute synthetic chat, or enter a participant token.'
+                  : 'Enter the scoped 30-minute synthetic participant token issued from the operator desk.'}
             </p>
 
             {error && (
@@ -329,7 +341,7 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
               <label className="field-label">
                 {mode === 'desk'
                   ? hostedDemo ? 'Demo access code or operator token' : 'Operator grant'
-                  : 'Participant token'}
+                  : hostedDemo ? 'Demo access code or participant token' : 'Participant token'}
                 <div className="input-wrap">
                   <span className="input-icon"><IconLock size={15} /></span>
                   <input
@@ -337,7 +349,7 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
                     autoFocus
                     type="password"
                     autoComplete="off"
-                    placeholder={mode === 'desk' ? 'Enter credential' : 'Paste 43-character token'}
+                    placeholder={hostedDemo || mode === 'desk' ? 'Enter credential' : 'Paste 43-character token'}
                     value={draftGrant}
                     onChange={e => setDraftGrant(e.target.value)}
                     required
@@ -401,6 +413,7 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
           </div>
           <div className="top-actions">
             <span className="env-tag ok">SYNTHETIC DATA</span>
+            {mode === 'desk' && deskReadOnly && <span className="env-tag">JUDGE VIEW</span>}
             {grant && (
               <button className="btn btn-ghost" onClick={signOut}>
                 <IconLogOut size={14} /> Sign out
@@ -428,9 +441,9 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
                   <button className="btn btn-secondary" onClick={() => void load()} disabled={loading}>
                     <IconRefresh size={14} /> Refresh
                   </button>
-                  <button className="btn btn-primary" onClick={() => void runScan()} disabled={scanning}>
+                  {!deskReadOnly && <button className="btn btn-primary" onClick={() => void runScan()} disabled={scanning}>
                     {scanning ? <><span className="spinner" /> Scanning…</> : <><IconLayers size={14} /> Sync NDR feed</>}
-                  </button>
+                  </button>}
                 </div>
               </section>
 
@@ -646,7 +659,7 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
                           </div>
                         </div>
 
-                        <div className="detail-actions">
+                        {!deskReadOnly && <div className="detail-actions">
                           <button
                             className="btn btn-primary btn-sm"
                             disabled={loading || detail.owner === 'HUMAN'}
@@ -686,7 +699,7 @@ function App({ hostedDemo }: { hostedDemo: boolean }) {
                               Check opt-out sync
                             </button>
                           )}
-                        </div>
+                        </div>}
 
                         <div className="section-block">
                           <h3>Choice and consent history</h3>

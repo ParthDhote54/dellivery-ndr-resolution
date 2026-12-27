@@ -28,10 +28,26 @@ class HostedDemoConfiguration {
                    ParticipantSessions sessions,OptOutSync optOut,TransactionTemplate tx,TransactionTemplate readTx,
                    HostedDemoGrants grants,HybridConversationService hybrid) {}
 
-    @Bean Runtime hostedDemoRuntime(JdbcTemplate jdbc,PlatformTransactionManager manager,
-            @Value("${dellivery.hosted.demo-tenant}") UUID tenant,
+    record RuntimeFactory(JdbcTemplate jdbc, TransactionTemplate tx, TransactionTemplate readTx,
+                          ProtectedData protectedData, Clock clock, SchedulingPolicy calendar) {
+        SyntheticDemoTms synthetic(UUID tenant) {
+            return new SyntheticDemoTms(jdbc,tx,readTx,tenant,calendar);
+        }
+
+        Runtime forTenant(UUID tenant) {
+            var demo=synthetic(tenant);
+            // Abandoned reservations remain held. Each synthetic tenant has its own durable budget.
+            var budget=new PostgresBudget(jdbc,tx,tenant,EvidenceDigest.sha256("hosted-synthetic-demo:"+tenant));
+            var cases=new CaseStore(jdbc,tenant,protectedData);
+            var workflow=new Reschedule(tx,cases,calendar,demo,budget);
+            return new Runtime(tenant,new Intake(jdbc,tx,demo,budget,tenant,protectedData),cases,workflow,new Desk(jdbc,tenant),
+                    new ParticipantSessions(jdbc,tenant),new OptOutSync(jdbc,tx,tenant,cases,budget,demo),tx,readTx,
+                    new HostedDemoGrants(jdbc,tenant),new HybridConversationService(workflow,clock));
+        }
+    }
+
+    @Bean RuntimeFactory hostedRuntimeFactory(JdbcTemplate jdbc,PlatformTransactionManager manager,
             @Value("${dellivery.hosted.demo-address-key:}") String addressKey,
-            @Value("${dellivery.hosted.demo-eval-fixtures:false}") boolean evalFixtures,
             @Value("${dellivery.hosted.ops-enabled:false}") boolean otherOps,
             @Value("${dellivery.controlled.enabled:false}") boolean controlled,
             @Value("${dellivery.hosted.synthetic-same-day-cutoffs:}") String syntheticCutoffs) {
@@ -42,35 +58,34 @@ class HostedDemoConfiguration {
         var tx=new TransactionTemplate(manager);
         var readTx=new TransactionTemplate(manager);readTx.setReadOnly(true);readTx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         var calendar=SchedulingPolicy.fromCutoffs(clock,syntheticCutoffs);
-        var demo=new SyntheticDemoTms(jdbc,tx,readTx,tenant,calendar);demo.initialize(evalFixtures);
-        // A lost launch reservation remains held. No filesystem replacement or lease permits automatic retirement.
-        var budget=new PostgresBudget(jdbc,tx,tenant,EvidenceDigest.sha256("hosted-synthetic-demo:"+tenant));
-        var cases=new CaseStore(jdbc,tenant,protectedData);
-        var workflow=new Reschedule(tx,cases,calendar,demo,budget);
-        // A participant bearer authorizes case access only. External rehearsal uses a separate entry point.
-        var hybrid=new HybridConversationService(workflow,clock);
-        return new Runtime(tenant,new Intake(jdbc,tx,demo,budget,tenant,protectedData),cases,workflow,new Desk(jdbc,tenant),
-                new ParticipantSessions(jdbc,tenant),new OptOutSync(jdbc,tx,tenant,cases,budget,demo),tx,readTx,
-                new HostedDemoGrants(jdbc,tenant),hybrid);
+        return new RuntimeFactory(jdbc,tx,readTx,protectedData,clock,calendar);
+    }
+
+    @Bean Runtime hostedDemoRuntime(RuntimeFactory factory,@Value("${dellivery.hosted.demo-tenant}") UUID tenant,
+            @Value("${dellivery.hosted.demo-eval-fixtures:false}") boolean evalFixtures) {
+        factory.synthetic(tenant).initialize(evalFixtures);
+        return factory.forTenant(tenant);
     }
 
     @Bean @Order(0)
     SecurityFilterChain demoOps(HttpSecurity http,Runtime runtime) {
         var paths=PathPatternRequestMatcher.withDefaults();
+        var revoke=paths.matcher(HttpMethod.POST,"/ops/v1/session/revoke");
         return stateless(http.securityMatcher(paths.matcher("/ops/v1/**"))
                 .authorizeHttpRequests(access->access.anyRequest().access((auth,context)->{
                     var request=context.getRequest();
-                    return new AuthorizationDecision(bounded(request)&&runtime.grants().allowed(request.getHeader("Authorization"),!HttpMethod.GET.matches(request.getMethod())));
+                    boolean action=!HttpMethod.GET.matches(request.getMethod())&&!revoke.matches(request);
+                    return new AuthorizationDecision(bounded(request)&&runtime.grants().allowed(request.getHeader("Authorization"),action));
                 }))).build();
     }
 
     @Bean @Order(1)
-    SecurityFilterChain demoCustomers(HttpSecurity http,Runtime runtime) {
+    SecurityFilterChain demoCustomers(HttpSecurity http,HostedJudgeDemo judge) {
         return stateless(http.securityMatcher(PathPatternRequestMatcher.withDefaults().matcher("/customer/**"))
                 .authorizeHttpRequests(access->access.anyRequest().access((auth,context)->{
                     var request=context.getRequest();
                     if(!bounded(request))return new AuthorizationDecision(false);
-                    try{runtime.sessions().resolve(request.getHeader("X-Dellivery-Customer"),"CUSTOMER");return new AuthorizationDecision(true);}
+                    try{judge.customer(request.getHeader("X-Dellivery-Customer"));return new AuthorizationDecision(true);}
                     catch(Reschedule.Missing missing){return new AuthorizationDecision(false);}
                 }))).build();
     }

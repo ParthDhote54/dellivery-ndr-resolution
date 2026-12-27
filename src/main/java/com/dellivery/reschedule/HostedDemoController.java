@@ -1,26 +1,27 @@
 package com.dellivery.reschedule;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.CacheControl;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @Profile({"hosted","hosted-demo-test"})
 @ConditionalOnProperty(name="dellivery.hosted.demo-enabled",havingValue="true")
 class HostedDemoController {
-    record DemoLogin(String accessCode) {}
+    record DemoLogin(String accessCode, HostedJudgeDemo.Portal portal) {}
     record DemoSession(String token,String role,int expiresInSeconds) {}
     private final HostedDemoConfiguration.Runtime runtime;
+    private final HostedJudgeDemo judge;
     private final String accessCode;
-    HostedDemoController(HostedDemoConfiguration.Runtime runtime,
+    HostedDemoController(HostedDemoConfiguration.Runtime runtime,HostedJudgeDemo judge,
             @Value("${dellivery.hosted.demo-access-code:}") String accessCode){
         this.runtime=runtime;
+        this.judge=judge;
         this.accessCode=accessCode==null?"":accessCode.trim();
     }
 
@@ -35,12 +36,21 @@ class HostedDemoController {
 
     @PostMapping("/ui/demo-session")
     ResponseEntity<DemoSession> demoSession(@RequestBody(required=false) DemoLogin login){
-        if(accessCode.length()<16||login==null||login.accessCode()==null)return ResponseEntity.status(403).build();
-        byte[] expected=accessCode.getBytes(StandardCharsets.UTF_8);
-        byte[] supplied=login.accessCode().trim().getBytes(StandardCharsets.UTF_8);
-        if(supplied.length>256||!MessageDigest.isEqual(expected,supplied))return ResponseEntity.status(403).build();
-        String token=runtime.grants().issueDemoSession("OPS_ACTION");
-        return ResponseEntity.ok(new DemoSession(token,"OPS_ACTION",HostedDemoGrants.DEMO_SESSION_SECONDS));
+        if(login==null||login.accessCode()==null||login.accessCode().length()>256)return ResponseEntity.status(403).build();
+        String supplied=login.accessCode().strip();
+        boolean customer=login.portal()==HostedJudgeDemo.Portal.CUSTOMER;
+        if(judge.accepts(supplied)){
+            try {
+                var session=customer?new DemoSession(judge.participantSession(),"CUSTOMER",ParticipantSessions.LIFETIME_SECONDS):
+                        new DemoSession(judge.operationsSession(),"OPS_VIEW",HostedDemoGrants.DEMO_SESSION_SECONDS);
+                return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(session);
+            }catch(HostedJudgeDemo.Capacity busy){return ResponseEntity.status(429).build();}
+        }
+        if(customer||accessCode.length()<16||!java.security.MessageDigest.isEqual(
+                accessCode.getBytes(java.nio.charset.StandardCharsets.UTF_8),supplied.getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+            return ResponseEntity.status(403).build();
+        String token=runtime.tx().execute(status->runtime.grants().issueDemoSession("OPS_ACTION"));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new DemoSession(token,"OPS_ACTION",HostedDemoGrants.DEMO_SESSION_SECONDS));
     }
 
     @PostMapping("/ops/v1/session/revoke")
@@ -101,19 +111,21 @@ class HostedDemoController {
     }
 
     @GetMapping("/customer/case") Reschedule.Customer customerView(@RequestHeader("X-Dellivery-Customer") String token){
-        return runtime.workflow().customer(runtime.sessions().resolve(token,"CUSTOMER"),EvidenceDigest.sha256(token));
+        var session=judge.customer(token);
+        return session.runtime().workflow().customer(session.caseId(),EvidenceDigest.sha256(token));
     }
 
     @PostMapping("/customer/turns") ResponseEntity<Reschedule.Reply> customerTurn(@RequestHeader("X-Dellivery-Customer") String token,
             @RequestBody ControlledController.Turn turn){
         if(!ControlledController.valid(turn))return ResponseEntity.badRequest().build();
-        UUID id=runtime.sessions().resolve(token,"CUSTOMER");
-        return reply(runtime.hybrid().handleCustomerTurn(id,turn.commandId(),turn.text(),EvidenceDigest.sha256(token)));
+        var session=judge.customer(token);
+        return reply(session.runtime().hybrid().handleCustomerTurn(session.caseId(),turn.commandId(),turn.text(),EvidenceDigest.sha256(token)));
     }
 
     @PostMapping("/customer/revoke") ResponseEntity<Void> revoke(@RequestHeader("X-Dellivery-Customer") String token){
-        runtime.hybrid().clearSession(EvidenceDigest.sha256(token));
-        runtime.sessions().revoke(token,"CUSTOMER");return ResponseEntity.noContent().build();
+        var session=judge.customer(token);
+        session.runtime().hybrid().clearSession(EvidenceDigest.sha256(token));
+        session.runtime().sessions().revoke(token,"CUSTOMER");return ResponseEntity.noContent().build();
     }
 
     private static ResponseEntity<Reschedule.Reply> reply(Reschedule.Reply reply){return reply==null?ResponseEntity.noContent().build():ResponseEntity.ok(reply);}

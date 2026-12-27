@@ -33,17 +33,25 @@ export async function detectServerMode(): Promise<boolean> {
   } catch { hostedDemo = false; llmActive = false; }
   return hostedDemo;
 }
-export async function exchangeDemoSession(accessCode: string): Promise<string> {
+type DemoPortal = 'OPERATIONS' | 'CUSTOMER';
+type DemoRole = 'OPS_VIEW' | 'OPS_ACTION' | 'CUSTOMER';
+
+export async function exchangeDemoSession(accessCode: string, portal: DemoPortal): Promise<{token: string; role: DemoRole}> {
   const response = await fetch('/ui/demo-session', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({accessCode}),
+    body: JSON.stringify({accessCode, portal}),
     cache: 'no-store'
   });
-  if (!response.ok) throw new Error(response.status === 403 ? 'Access denied. Verify your demo access code or operator token.' : 'Could not start demo session (' + response.status + ').');
-  const data = await response.json() as {token?: unknown};
-  if (typeof data.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(data.token)) throw new Error('Invalid session response.');
-  return data.token;
+  if (response.status === 403) throw new Error('Access denied. Check the demo access code and try again.');
+  if (response.status === 429) throw new Error('The demo has reached its session limit. Please try again later.');
+  if (!response.ok) throw new Error('Could not start demo session (' + response.status + ').');
+  const data = await response.json() as {token?: unknown; role?: unknown};
+  const validRole = portal === 'CUSTOMER' ? data.role === 'CUSTOMER' : data.role === 'OPS_VIEW' || data.role === 'OPS_ACTION';
+  if (typeof data.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(data.token) || !validRole) {
+    throw new Error('Invalid session response.');
+  }
+  return {token: data.token, role: data.role as DemoRole};
 }
 export async function revokeHostedSession(token: string): Promise<void> {
   if (!hostedDemo || !token) return;
