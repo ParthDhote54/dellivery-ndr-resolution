@@ -1,6 +1,6 @@
 # Architecture and recovery
 
-The Java 21 Spring Boot application packages a React/TypeScript UI with a PostgreSQL authority. JDBC, Flyway and explicit transaction templates own persistence. Controllers authenticate and delegate. `ConversationPolicy`, `NaturalConversation`, `SchedulingPolicy`, `Language` and `ActionChoice` interpret bounded input; `Reschedule` owns consent, revision and dispatch. `Intake` stages feed observations; `CaseStore` and `Desk` read scoped case state; `BrandPolicies` narrows permitted behavior. `ParticipantSessions` binds customer identity to a case and the current recap. `EvaluatorController` uses the shared service. `TmsPort` separates official HTTP adaptation from controlled test authorities.
+The Java 21 Spring Boot application packages a React/TypeScript UI with a PostgreSQL authority. JDBC, Flyway and explicit transaction templates own persistence. Controllers authenticate and delegate. `ConversationPolicy`, `NaturalConversation`, `SchedulingPolicy`, `Language` and `ActionChoice` interpret bounded input. `Reschedule` owns consent, revision and dispatch. `Intake` stages feed observations. `CaseStore` and `Desk` read scoped state, and `BrandPolicies` narrows permitted behavior. `ParticipantSessions` binds identity to a case and current recap. `EvaluatorController` uses the shared service. `TmsPort` defines the boundary for the loopback client and hosted simulator. The official read probe is separate.
 
 ## Transaction boundary
 
@@ -50,7 +50,7 @@ flowchart TD
     F --> X["Quota, immutable request and dispatch"]
     X --> T["TmsPort"]
     T --> M["SyntheticDemoTms / local loopback double"]
-    T -.-> A["HttpTms adapter (official activation gated)"]
+    T -.-> A["HttpTms loopback client / separate official read probe"]
     X --> V["Independent effect read-back / reconcile"]
     M --> V
     A -.-> V
@@ -73,7 +73,7 @@ The following subset uses actual table names from Flyway V1–V9. Each case, shi
 erDiagram
     TENANT ||--o{ CONTACT_GUARD : owns
     TENANT ||--o{ SHIPMENT : owns
-    CONTACT_GUARD ||--o{ SHIPMENT : protects
+    CONTACT_GUARD o|--o{ SHIPMENT : protects
     SHIPMENT ||--o{ NDR_CASE : failed_attempts
     NDR_CASE ||--o{ SCHEDULE_CHOICE : revisions
     SCHEDULE_CHOICE ||--o| SHIPMENT_ACTION : authorizes
@@ -88,11 +88,111 @@ erDiagram
     TENANT ||--o{ OPS_MEMBERSHIP : authorizes
     OPS_MEMBERSHIP ||--o{ OPS_READ_SESSION : issues
     TENANT ||--o| DEMO_TENANT : synthetic_scope
+    DEMO_TENANT o|--o{ DEMO_TENANT : provisions_judge_scope
     DEMO_TENANT ||--o{ DEMO_SHIPMENT : owns
     DEMO_SHIPMENT ||--o{ DEMO_EFFECT : records
     TENANT ||--o{ TMS_BUDGET : owns
     TMS_BUDGET ||--o{ TMS_START : records
     TMS_BUDGET ||--o{ BUDGET_RECOVERY : audits
+    TENANT {
+        uuid id PK
+    }
+    CONTACT_GUARD {
+        uuid tenant_id PK,FK
+        uuid id PK
+        boolean suppressed
+    }
+    SHIPMENT {
+        uuid tenant_id PK,FK
+        uuid id PK
+        uuid contact_id FK
+        varchar synthetic_awb
+    }
+    NDR_CASE {
+        uuid tenant_id PK,FK
+        uuid id PK
+        uuid shipment_id FK
+        uuid source_id
+        int failed_attempt
+    }
+    INTAKE_SCAN {
+        uuid tenant_id PK,FK
+        uuid id PK
+    }
+    SCAN_MEMBER {
+        uuid tenant_id PK,FK
+        uuid scan_id PK,FK
+        uuid case_id PK,FK
+    }
+    SCHEDULE_CHOICE {
+        uuid tenant_id PK,FK
+        uuid case_id PK,FK
+        int revision PK
+    }
+    SHIPMENT_ACTION {
+        uuid tenant_id PK,FK
+        uuid id PK
+        uuid case_id FK
+        uuid shipment_id FK
+        int revision FK
+    }
+    CASE_TIMELINE {
+        uuid tenant_id PK,FK
+        uuid case_id PK,FK
+        bigint sequence PK
+    }
+    OPT_OUT_OBLIGATION {
+        uuid tenant_id PK,FK
+        uuid shipment_id PK,FK
+    }
+    BRAND_POLICY {
+        uuid tenant_id PK,FK
+        text brand PK
+        int version PK
+    }
+    PARTICIPANT_SESSION {
+        char token_hash PK
+        uuid tenant_id FK
+        uuid case_id FK
+        timestamptz expires_at
+    }
+    OPS_MEMBERSHIP {
+        uuid tenant_id PK,FK
+        uuid principal_id PK
+    }
+    OPS_READ_SESSION {
+        char token_hash PK
+        uuid tenant_id FK
+        uuid principal_id FK
+        boolean competition
+    }
+    DEMO_TENANT {
+        uuid tenant_id PK,FK
+        uuid judge_host_tenant FK
+    }
+    DEMO_SHIPMENT {
+        uuid tenant_id PK,FK
+        varchar awb PK
+        uuid source_id
+    }
+    DEMO_EFFECT {
+        uuid tenant_id PK,FK
+        uuid id PK
+        varchar awb FK
+        uuid request_id
+    }
+    TMS_BUDGET {
+        char key_fingerprint PK
+        uuid tenant_id FK
+    }
+    TMS_START {
+        char key_fingerprint PK,FK
+        uuid token PK
+    }
+    BUDGET_RECOVERY {
+        char key_fingerprint PK,FK
+        uuid previous_token PK
+    }
 ```
 
 | Entity / migration | Key invariants and purpose |
@@ -106,6 +206,99 @@ erDiagram
 | `demo_tenant`, `demo_shipment`, `demo_effect` (V7, V9) | Independent synthetic ledger; unique request/effect identity; judge tenant separation and issuance accounting. |
 
 Source: [versioned SQL migrations](src/main/resources/db/migration). Schema changes use forward-only migrations; no judge operation changes the shared historical queue.
+
+The nullable shipment contact and nullable judge parent are optional relationships. The action links to the case through `(tenant_id, case_id, shipment_id)` and to the choice through `(tenant_id, case_id, revision)`. V4 makes verified effects unique per case and action kind while retaining at most one active action per shipment. V7 makes simulator effects unique by tenant and request and by tenant, AWB and kind.
+
+## Customer resolution
+
+```mermaid
+sequenceDiagram
+    actor Customer
+    participant UI as React chat
+    participant API as HostedDemoController
+    participant W as Reschedule
+    participant DB as PostgreSQL
+    participant T as SyntheticDemoTms
+    Customer->>UI: Describe a preferred delivery window
+    UI->>API: Scoped turn and command ID
+    API->>W: Resolve current participant and interpret
+    W->>DB: Record valid revision and exact recap
+    W-->>Customer: Show current recap
+    Customer->>UI: Confirm current recap
+    UI->>W: Current confirmation through scoped API
+    W->>DB: Validate consent and reserve immutable intent
+    W->>T: Submit reserved action
+    W->>T: Independently read shipment and effect history
+    alt One attributable effect
+        W->>DB: Record verified outcome
+        W-->>Customer: Report recorded instruction
+    else Ambiguous or missing proof
+        W->>DB: Retain hold or incident
+        W-->>Customer: Show pending verification
+    end
+```
+
+React holds scoped sessions in memory, requests a case snapshot after a turn, and presents the server’s recap and evidence. The controller uses the stored language and bounded local interpretation. Brand and IST rules validate candidate fields. A correction creates a new revision or invalidates the previous draft. A matching acknowledgement only authorizes the current recap. The application stops generating replies on STOP and enforces suppression before reminders and human outreach.
+
+## Operations and escalation
+
+```mermaid
+sequenceDiagram
+    actor Reviewer
+    actor Operator
+    participant Desk as Operations API
+    participant W as Reschedule
+    participant DB as PostgreSQL
+    participant T as TMS port
+    Reviewer->>Desk: Open filtered queue and case history
+    Desk->>DB: Read scoped cases and masked evidence
+    DB-->>Reviewer: Current states and verification timestamps
+    Operator->>Desk: Claim using expected owner epoch
+    Desk->>W: Check action grant and ownership
+    W->>DB: Advance epoch and fence unsent automation
+    Operator->>Desk: Request reconciliation for held intent
+    Desk->>W: Preserve stored request identity
+    W->>T: Read authoritative history
+    W->>DB: Verify one attributable effect or retain hold
+```
+
+Judge access can view shared synthetic cases. An authorized staff operator can claim a case and reconcile a hold. A direct human request or repeated ambiguity can move a case out of automated ownership. Controlled reminder processing allows one reminder before handoff.
+
+## Authentication and authorization
+
+```mermaid
+flowchart TD
+    Entry["Select portal and enter private judge code"] --> Code["HostedJudgeDemo validates code, expiry and portal quota"]
+    Code --> Choice{"Selected portal"}
+    Code -->|Invalid or capped| Reject["Deny or throttle"]
+    Choice -->|Operations| Ops["Hashed OPS_VIEW grant on shared demo tenant"]
+    Choice -->|Customer Chat| Setup["Provision independent synthetic tenant and case"]
+    Setup --> Customer["Hashed 30-minute CUSTOMER token"]
+    Ops --> DeskGate["Operations role and tenant checks"]
+    Customer --> ChatGate["Purpose, tenant, case, expiry and revocation checks"]
+    DeskGate --> Read["Read-only queue and details"]
+    ChatGate --> Turn["Scoped chat and policy workflow"]
+```
+
+## Action state transitions
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: Current consent and durable intent
+    PENDING --> REJECTED: Preflight fails before launch
+    PENDING --> CANCELLED: Consent or ownership changed
+    PENDING --> SENDING: Reserve quota and shipment effect
+    SENDING --> HELD: Possible send requires reconciliation
+    HELD --> VERIFIED: One attributable effect proved
+    HELD --> INCIDENT: Conflicting evidence
+    HELD --> HELD: Evidence incomplete
+```
+
+This diagram covers the shipment action lifecycle. Conversation ownership and contact suppression are independent state. STOP is persisted at contact scope and may cancel an unsent action. An already possible send still needs read-back. A separate opt-out obligation records remote synchronization.
+
+## Deployment and scaling
+
+Render Free runs one Spring Boot image with its bundled Vite build. Neon PostgreSQL stores durable authority using encrypted transport and separate migration/runtime roles. Intake is paginated and the desk bounds page size. JDBC pools, request limits and durable per-key pacing bound resource use. The current path uses the local loopback adapter or hosted SQL simulator. The fixed-origin official read probe is separate. A complete official write adapter and signed-in evaluator activation still require confirmed contracts and approvals. Free-service wake latency can exceed an unconfirmed judge timeout.
 
 ## Engineering trade-offs
 

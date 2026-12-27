@@ -10,7 +10,11 @@ Dellivery is a controlled non-delivery report workflow with Java 21, Spring Boot
 - [Public 55-criterion acceptance status](docs/acceptance-55.csv)
 - [Business impact assessment](docs/business-impact.md)
 
-The judge-access release uses one privately supplied code for a read-only Operations view or a fresh isolated Customer Chat session. No private files or staff credentials are needed for the walkthrough.
+Failed cash-on-delivery attempts become NDR cases. Late decisions can waste a courier visit or turn a recoverable shipment into a return. Dellivery captures the customer’s current choice, enforces consent and STOP, and reports an instruction after independent effect verification. Operations can inspect unresolved work and masked case history.
+
+Open the live demo, choose **Operations** or **Customer Chat**, enter the competition code supplied privately with the submission, and select **Connect**. Operations gives a read-only queue and case details. Customer Chat opens a fresh synthetic case for 30 minutes. Try a future date within three days, excluding Sunday, then confirm the latest recap.
+
+The prior full frozen evaluation measured **300/300 policy matches** on a clean retry, including 15 quiet STOP outcomes that differ from the sample acknowledgement. The hosted service demonstrates simulated instruction effects. The targets are RTO below 24%, reattempt success above 70%, median resolution below two hours and ₹10 per incremental rescue. These targets require real cohort and cost data.
 
 ## Test access, configuration and AI usage
 
@@ -18,7 +22,21 @@ The judge-access release uses one privately supplied code for a read-only Operat
 - **Local test login:** generate the operator grant in your own PowerShell session using the local-demo instructions below. Synthetic fixtures are supplied by the runner. No real customer or courier key is required.
 - **Environment template:** [`.env.example`](.env.example) lists configuration names and safe defaults; credential values are deliberately blank. Generate local secrets and export the variables into PowerShell as described below. Spring Boot does not automatically load a dotenv file. Never commit a populated `.env` or `.env.*` file.
 - **Architecture:** [system diagram, logical ER model, trade-offs and endpoint contract](ARCHITECTURE.md).
-- **AI disclosure and usage log:** [docs/ai-usage.md](docs/ai-usage.md).
+- **AI disclosure and usage log:** [AI_USAGE.md](AI_USAGE.md).
+
+## AI usage disclosure
+
+Parth Dhote led the project and defined its requirements, architecture direction, engineering trade-offs, safety constraints and acceptance criteria. AI coding tools generated and edited implementation and tests, and assisted with debugging, review, documentation and release verification under his direction. Parth owns the submission and is responsible for understanding and defending the solution. Hosted customer chat uses deterministic policy with external inference disabled.
+
+## Repository structure
+
+| Path | Contents |
+| --- | --- |
+| `src/main/java/com/dellivery` | Spring Boot service, scoped workflows, policy, persistence and adapters |
+| `src/main/resources/db/migration` | Flyway V1–V9 schema |
+| `src/test/java` | Unit, PostgreSQL, contract and private-input evaluation harnesses |
+| `frontend/src`, `frontend/tools` | React desk and chat, local fixture runner and browser checks |
+| `docs` | Discovery, acceptance matrix, hosting and verification evidence |
 
 ## Windows PowerShell setup
 
@@ -27,7 +45,7 @@ Installations needed are JDK 21, Node 24 (verified 24.13.0 with npm 11.6.2), and
 From the project root, set `JAVA_HOME` to your installed JDK 21 directory. With JDK 21 first on PATH, these commands select it and verify the wrapper runtime.
 
 ```powershell
-$javaOnPath = (Get-Command java.exe -CommandType Application).Source
+$javaOnPath = (Get-Command java.exe -CommandType Application | Select-Object -First 1).Source
 $env:JAVA_HOME = Split-Path -Parent (Split-Path -Parent $javaOnPath)
 & (Join-Path $env:JAVA_HOME 'bin/javac.exe') -version
 .\mvnw.cmd --version
@@ -154,7 +172,7 @@ Flyway V3 adds protected choice kinds, separate opt-out obligations, brand polic
 
 The database budget paces actual starts, records a durable cooldown and distinguishes feed and interactive waiters. A local OS lock in `.runtime/locks` serializes a configured key's process lifetime. Stop the old sender and confirm its process exited before starting another instance in the **same working directory**. Do not remove or relocate the lock directory while any sender may run. The new instance acquires the exclusive lock before auditing and retiring an abandoned marker from the same scope, waits a conservative full minute, and keeps the affected shipment held for read-only reconciliation. Older markers lacking compatible ownership remain blocked. No application route clears a marker or resends a possibly transmitted effect.
 
-The default and controlled profiles keep PostgreSQL and HTTP on loopback. The optional `hosted` profile is prepared with a validated TLS PostgreSQL host, `DELLIVERY_HOSTED_DB_*` settings, a trusted CA file and distinct migration/runtime roles. It closes every controlled route and defaults to health-only. `DELLIVERY_HOSTED_OPS_ENABLED` can enable a read-only `GET /ops/v1/desk` with an expiring bearer grant. The server resolves tenant and active `OPS_VIEW` membership from the hashed grant in PostgreSQL. Provisioning and revocation require a separately authorized administrative process. Hosted synthetic mode is available only for a dedicated synthetic tenant and customer session. Official TMS, provider and public evaluator activation remain disabled. Actual hosted connection, certificate, role grants, rollout and capacity require later release verification. Build the single non-root image locally with `docker build -t dellivery-local:audit .`. The image packages the same React and Java build; no private evidence or credentials enter its context.
+The default and controlled profiles keep PostgreSQL and HTTP on loopback. The hosted profile validates PostgreSQL TLS and uses separate migration and runtime roles. Hosted synthetic mode serves the judge flows described above, while the default hosted configuration exposes health only. Official TMS writes, runtime inference and the public evaluator remain disabled. Build the non-root image locally using `docker build -t dellivery-local:audit .`. Its build context excludes private evidence and credentials.
 
 Provider candidate integration is default-off and separate from authority. The test-only frozen `SyntheticReaderBenchmark` accepts a typed projector and strict candidate response; its explicit live main requires independently verified zero-spend eligibility and the model/key configuration. No model, raw address field or private gold is sent during ordinary builds/tests. The explicit `SandboxReadProbe` test uses an already approved isolated credential and a dedicated `dellivery_live_read_it` database solely for bounded read-only contract checks. Neither experiment runs through the default Maven profiles.
 
@@ -167,7 +185,6 @@ For competition reviewers, follow the [judge walkthrough](docs/judge-guide.md). 
 - [Client discovery and outcome definitions](docs/discovery.md)
 - [Two-page A4 client discovery](docs/discovery.pdf)
 - [Public-safe verification record](docs/verification.md)
+- [Final submission readiness](SUBMISSION_READINESS.md)
 - [Architecture and recovery](docs/architecture.md)
 - [Hosting and configuration plan](docs/hosting.md)
-
-AI generated and edited implementation code and automated tests and assisted with debugging, documentation and verification. Parth Dhote owned the problem interpretation, business and product direction, architectural decisions, manual feedback, release approvals and personal walkthrough. See the [AI use log](docs/ai-usage.md) for the division of work. No private pilot data, evaluation gold, raw internal audit reports or credentials are included. Synthetic fixtures are explicitly labeled. No production business impact is claimed.

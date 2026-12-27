@@ -96,6 +96,14 @@ try{
   const message=page.getByRole('textbox',{name:'Message'});
   const compose=page.locator('.chat-compose button');
   const timings=[];
+  async function selectLanguage(label,expected) {
+    const refreshed=page.waitForResponse(async response=>response.request().method()==='GET'
+      && new URL(response.url()).pathname==='/customer/case' && response.ok()
+      && (await response.json()).language===expected);
+    await page.getByRole('button',{name:label,exact:true}).click();
+    assert.equal((await (await refreshed).json()).language,expected);
+    await page.waitForFunction(()=>!document.querySelector('.chat-compose [aria-label="Message"]')?.disabled);
+  }
   async function chat(text,reply) {
     const start=performance.now();
     await message.fill(text);
@@ -105,7 +113,7 @@ try{
   }
   await chat('வணக்கம்',/இன்று உங்களுக்கு எப்படி உதவலாம்/);
   await chat(day,/மதியம் அல்லது மாலை/);
-  await page.getByRole('button',{name:'English',exact:true}).click();
+  await selectLanguage('English','EN');
   let failedCommand;
   await page.route('**/customer/turns',async route=>{
     failedCommand=route.request().postDataJSON().commandId;
@@ -121,11 +129,11 @@ try{
   await page.locator('.bubble.desk').filter({hasText:/What can I help you with today/}).last().waitFor();
   await chat('What is COD?',/pay when the parcel arrives/);
   await chat('Can you explain that?',/pay at the handover/);
-  await page.getByRole('button',{name:'Hinglish',exact:true}).click();
+  await selectLanguage('Hinglish','HINGLISH');
   await chat('Bhai parcel kab milega?',/Live arrival time mere paas nahi hai/);
-  await page.getByRole('button',{name:'हिन्दी',exact:true}).click();
-  await chat('आप कौन हैं?',/स्वचालित सहायक/);
-  await page.getByRole('button',{name:'தமிழ்',exact:true}).click();
+  await selectLanguage('हिन्दी','HI');
+  await chat('आप कौन हैं?',/एआई (?:डिलीवरी )?(?:सहायक|असिस्टेंट)/);
+  await selectLanguage('தமிழ்','TA');
   await message.fill('காலை');
   await compose.click();
   await page.getByText(`உறுதி செய்யுங்கள்: ${day}, காலை.`, {exact:true}).waitFor();

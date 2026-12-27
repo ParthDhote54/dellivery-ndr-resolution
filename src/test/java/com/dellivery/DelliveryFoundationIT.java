@@ -7,6 +7,7 @@ import java.net.http.HttpResponse;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.util.List;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -27,9 +28,10 @@ class DelliveryFoundationIT {
     private static final String READINESS_PATH = "/actuator/health/readiness";
     private static final String LIVENESS_PATH = "/actuator/health/liveness";
     private static final String INSERT_TENANT = "INSERT INTO public.tenant (id) VALUES (?)";
-    private static final String MIGRATION_TIME = """
+    private static final String MIGRATION_TIMES = """
             SELECT installed_on FROM public.flyway_schema_history
-            WHERE version = '1' AND success
+            WHERE version IN ('1', '9') AND success
+            ORDER BY installed_rank
             """;
 
     @Test
@@ -42,17 +44,17 @@ class DelliveryFoundationIT {
         }
     }
 
-    private Timestamp applyBaselineAndInsertFixture(HttpClient client, UUID tenantId) throws Exception {
+    private List<Timestamp> applyBaselineAndInsertFixture(HttpClient client, UUID tenantId) throws Exception {
         try (var app = startApplication()) {
             var jdbc = app.getBean(JdbcTemplate.class);
             var tx = new TransactionTemplate(app.getBean(PlatformTransactionManager.class));
             assertThat(jdbc.queryForObject("SHOW server_version_num", Integer.class))
                     .isBetween(170000, 179999);
             assertThat(jdbc.queryForObject("SHOW TIME ZONE", String.class)).isEqualTo("UTC");
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM public.flyway_schema_history", Long.class))
-                    .isEqualTo(8L);
-            var installedAt = jdbc.queryForObject(MIGRATION_TIME, Timestamp.class);
-            assertThat(installedAt).isNotNull();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM public.flyway_schema_history WHERE success", Long.class))
+                    .isEqualTo(9L);
+            var installedAt = jdbc.queryForList(MIGRATION_TIMES, Timestamp.class);
+            assertThat(installedAt).hasSize(2).doesNotContainNull();
 
             assertHealth(client, app, READINESS_PATH, 200, "UP");
             assertHealth(client, app, LIVENESS_PATH, 200, "UP");
@@ -73,15 +75,15 @@ class DelliveryFoundationIT {
     }
 
     private void verifyRestartAndRemoveFixture(
-            HttpClient client, UUID tenantId, Timestamp installedAt
+            HttpClient client, UUID tenantId, List<Timestamp> installedAt
     ) throws Exception {
         try (var app = startApplication()) {
             var jdbc = app.getBean(JdbcTemplate.class);
             try {
                 assertHealth(client, app, READINESS_PATH, 200, "UP");
-                assertThat(jdbc.queryForObject("SELECT count(*) FROM public.flyway_schema_history", Long.class))
-                    .isEqualTo(8L);
-                assertThat(jdbc.queryForObject(MIGRATION_TIME, Timestamp.class)).isEqualTo(installedAt);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM public.flyway_schema_history WHERE success", Long.class))
+                    .isEqualTo(9L);
+                assertThat(jdbc.queryForList(MIGRATION_TIMES, Timestamp.class)).isEqualTo(installedAt);
                 OffsetDateTime createdAt = jdbc.queryForObject(
                         "SELECT created_at FROM public.tenant WHERE id = ?",
                         (row, rowNumber) -> row.getObject("created_at", OffsetDateTime.class), tenantId);

@@ -1,8 +1,10 @@
 # AI usage log and human ownership
 
+The [submission disclosure](../AI_USAGE.md) records current verification scope and the limits of historical attribution. This page is an earlier activity summary.
+
 ## Disclosure
 
-AI coding assistance (ChatGPT/Codex and Gemini/Antigravity) was used to generate and edit implementation code, automated tests, and debugging fixes. AI also assisted with drafting documentation, running tests, code review and summarizing evidence. This is a qualitative activity log, not a measured attribution percentage or a claim that every line was manually written.
+Project records report ChatGPT/Codex and Gemini/Antigravity assistance with implementation, tests and debugging. Codex support for documentation, test execution, release verification and evidence is recorded in the project. The exact historical division of work by tool remains owner-reported.
 
 Parth Dhote owned the problem interpretation, product direction, business outcomes, architectural and safety decisions, approval boundaries, manual customer experience feedback, and release/submission decisions. The human walkthrough and personal understanding remain the participant's responsibility. AI-generated implementation and reports were reviewed iteratively against stated requirements and test evidence; the tools did not establish organizer authorization or real-world outcomes.
 
