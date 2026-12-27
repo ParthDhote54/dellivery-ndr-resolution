@@ -12,6 +12,14 @@ Dellivery is a controlled non-delivery report workflow with Java 21, Spring Boot
 
 The judge-access release uses one privately supplied code for a read-only Operations view or a fresh isolated Customer Chat session. No private files or staff credentials are needed for the walkthrough.
 
+## Test access, configuration and AI usage
+
+- **Hosted judge login:** choose Operations or Customer Chat and use the same private competition access code supplied in the authorized submission. No account creation is required. Operations is read-only; Customer Chat creates a separate synthetic case and a 30-minute scoped session. Do not use production or staff credentials. [Judge guide](docs/judge-guide.md).
+- **Local test login:** generate the operator grant in your own PowerShell session using the local-demo instructions below. Synthetic fixtures are supplied by the runner. No real customer or courier key is required.
+- **Environment template:** [`.env.example`](.env.example) lists configuration names and safe defaults; credential values are deliberately blank. Generate local secrets and export the variables into PowerShell as described below. Spring Boot does not automatically load a dotenv file. Never commit a populated `.env` or `.env.*` file.
+- **Architecture:** [system diagram, logical ER model, trade-offs and endpoint contract](ARCHITECTURE.md).
+- **AI disclosure and usage log:** [docs/ai-usage.md](docs/ai-usage.md).
+
 ## Windows PowerShell setup
 
 Installations needed are JDK 21, Node 24 (verified 24.13.0 with npm 11.6.2), and Docker Desktop with Linux containers. Optional browser evidence uses installed Microsoft Edge. Start Docker Desktop if needed. First build uses Maven Central, npm and Docker Hub. Subsequent offline builds require populated caches.
@@ -162,4 +170,4 @@ For competition reviewers, follow the [judge walkthrough](docs/judge-guide.md). 
 - [Architecture and recovery](docs/architecture.md)
 - [Hosting and configuration plan](docs/hosting.md)
 
-This original competition project was developed with AI coding assistance and human-owned architecture, review and walkthrough. No private pilot data, evaluation gold, raw internal audit reports or credentials are included. Synthetic fixtures are explicitly labeled. No production business impact is claimed.
+AI generated and edited implementation code and automated tests and assisted with debugging, documentation and verification. Parth Dhote owned the problem interpretation, business and product direction, architectural decisions, manual feedback, release approvals and personal walkthrough. See the [AI use log](docs/ai-usage.md) for the division of work. No private pilot data, evaluation gold, raw internal audit reports or credentials are included. Synthetic fixtures are explicitly labeled. No production business impact is claimed.

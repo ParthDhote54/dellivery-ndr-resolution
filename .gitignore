@@ -5,6 +5,7 @@
 /.mvn-cache/
 /.env
 /.env.*
+!/.env.example
 *.log
 /.idea/
 *.iml
