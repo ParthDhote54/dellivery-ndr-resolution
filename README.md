@@ -2,6 +2,16 @@
 
 Dellivery is a controlled non-delivery report workflow with Java 21, Spring Boot, PostgreSQL, Flyway, and a packaged React exception desk. Synthetic fixtures exercise courier instructions and independent effect evidence. Live mutation and model egress are disabled.
 
+## Start here — competition reviewers
+
+- [Live synthetic demo](https://dellivery-ndr-resolution.onrender.com/ui/index.html)
+- [Judge access and walkthrough instructions](docs/judge-guide.md) (competition code supplied privately)
+- [Latest verification and release limitations](docs/verification.md)
+- [Public 55-criterion acceptance status](docs/acceptance-55.csv)
+- [Business impact assessment](docs/business-impact.md)
+
+The judge-access release uses one privately supplied code for a read-only Operations view or a fresh isolated Customer Chat session. No private files or staff credentials are needed for the walkthrough.
+
 ## Windows PowerShell setup
 
 Installations needed are JDK 21, Node 24 (verified 24.13.0 with npm 11.6.2), and Docker Desktop with Linux containers. Optional browser evidence uses installed Microsoft Edge. Start Docker Desktop if needed. First build uses Maven Central, npm and Docker Hub. Subsequent offline builds require populated caches.
@@ -144,7 +154,7 @@ Provider candidate integration is default-off and separate from authority. The t
 
 The application is designed for NDR resolution with verified instruction effects and explicit exceptions. The [hosted demo](https://dellivery-ndr-resolution.onrender.com/ui/index.html) uses a dedicated PostgreSQL simulator ledger and the deterministic application workflow. Operators and customers use distinct expiring grants issued through the authorized desk. Participant chat stays local. Official TMS writes and the official evaluator are disabled on this service. Simulator effects do not establish physical deliveries, payments, or avoided returns.
 
-For the hosted walkthrough, use an authorized operator credential, run **Sync NDR feed**, and select an open synthetic case. Use **Customer session** to issue a scoped participant grant. Paste it into **Customer chat**. Review the exact recap before confirming, and check **Action and verification** in the desk for an attributed effect. The opt-in fixture batch is append-only and persists across restarts. Leave unused cases available for a fresh walkthrough. Today remains unavailable until the courier’s IST cutoff is verified. Use a permitted future window within three days, skipping Sunday.
+For competition reviewers, follow the [judge walkthrough](docs/judge-guide.md). Use the same private competition code on either portal; judge customer sessions are isolated from the shared read-only Operations queue. The separately authorized staff workflow can sync the NDR feed, select cases and issue customer participant grants. Today remains unavailable until the courier’s IST cutoff is verified. Use a permitted future window within three days, skipping Sunday.
 
 - [Client discovery and outcome definitions](docs/discovery.md)
 - [Two-page A4 client discovery](docs/discovery.pdf)
@@ -152,4 +162,4 @@ For the hosted walkthrough, use an authorized operator credential, run **Sync ND
 - [Architecture and recovery](docs/architecture.md)
 - [Hosting and configuration plan](docs/hosting.md)
 
-This original competition project was developed with AI coding assistance and human-owned architecture, review and walkthrough. No private pilot data, evaluation gold, reports or credentials are included. Synthetic fixtures are explicitly labeled. No production business impact is claimed.
+This original competition project was developed with AI coding assistance and human-owned architecture, review and walkthrough. No private pilot data, evaluation gold, raw internal audit reports or credentials are included. Synthetic fixtures are explicitly labeled. No production business impact is claimed.
