@@ -1,5 +1,29 @@
 # Verification record
 
+## Final hosted synthetic release — 27 December 2026 IST
+
+The verified application revision is [`d1d0758e765bc587a23fddb7cdd8e3ac5f63038b`](https://github.com/ParthDhote54/dellivery-ndr-resolution/tree/d1d0758e765bc587a23fddb7cdd8e3ac5f63038b). Render deployment `dep-dcobp4uc6qcc73fn1ds0` was reported live with HTTP 200 readiness. The following results are from the final release verification; they describe the synthetic environment and do not establish live courier integration.
+
+| Scope | Final release result |
+|---|---|
+| Java and PostgreSQL regression suite | 160/160 tests passed |
+| Frontend | ESLint, TypeScript check and production build passed |
+| Frozen synthetic policy evaluation | 300/300 policy matches on the clean retry; expected results unchanged |
+| Safety in that frozen run | Zero observed unsafe outcomes and zero execution errors |
+| Hosted browser journeys | 6/6 passed; read-back verified simulated reattempt, address correction, prepaid mode change, return and opt-out; restricted-brand prepaid was blocked |
+| Historical case integrity | All 27 prior case summaries preserved |
+| Deployment and privacy | Existing Render Free service and Neon project preserved; participant Gemini inference, official writes and official evaluator access remain disabled |
+
+The three previous Hinglish return cases without verified effects were fixed. The final frozen evaluation score is a **policy-outcome match**, not a claim of exact conversational transcript agreement: 15 STOP acknowledgement discrepancies remain documented under Lock 15. Earlier interrupted runs and the clean retry are retained in the private release evidence. The evaluation corpus and its private gold labels are not distributed in this repository.
+
+The [hosted demo](https://dellivery-ndr-resolution.onrender.com/ui/index.html) demonstrates **simulated instruction effects**, not completed physical deliveries, collected payments, actual RTO reduction or realized savings. A production pilot and full FDE contract compliance remain unverified. The outstanding release gates are organizer-approved official TMS fixtures and effect-history attribution, the signed-in evaluator contract and access, and confirmed same-day IST slot cutoff rules. Consequently, official writes and evaluator access remain disabled. No personal competition submission is claimed.
+
+## Reproduction
+
+Use the [README](../README.md) on the verified revision. For the complete Java/PostgreSQL regression suite, run `mvnw.cmd -B -ntp -Ppostgres-it clean verify` against the documented fresh, disposable test databases. Use the locked frontend dependencies and the documented lint, type-check and build commands. The documented local controlled and hosted synthetic modes must not be treated as authority to invoke official write endpoints.
+
+## Earlier verification baseline — 26 December 2026 IST
+
 26 December 2026 IST. The hosted baseline `88c081ecd2b769d26b339cc47dae141a587bf853` was tested using the Maven wrapper, Java 21, PostgreSQL 17.12 and the locked npm frontend dependencies. Counts below identify that baseline. Use the commands below to rerun the current checkout.
 
 | Scope | Observed result |
